@@ -7,13 +7,14 @@
 | 平台 | 静态检查 | 平台编译 | 原生链接 | 生成的候选产物 | 安装 | 真机测试 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Android | 通过 | Compose 通过 | Rust C ABI 通过 | 调试签名 arm64-v8a APK | 待所有者安装 | 待验证，包括 16 KiB 系统实机 |
-| iOS | 通用源码检查通过 | 两次实际编译均失败，最新拆分待 Xcode 复跑 | Rust 的两个目标已构建，应用链接待验证 | 待生成 | 待验证 | 待验证 |
+| iOS | 通用源码检查通过 | Xcode 16.4 的 arm64 模拟器、iPhoneOS 编译通过 | 两个目标均链接实际 Rust C ABI | 无签名 arm64 模拟器 ZIP，iPhoneOS 做无签名链接验证 | 模拟器启动和真机安装均待验证 | 待验证 |
 | HarmonyOS NEXT | 两轮源码复审及通用语法检查通过 | 待商业 SDK | OHOS Rust 归档通过，HAP 链接待验证 | 待生成 | 待验证 | 暂无真机 |
 
 - [第一轮 Android 与 iOS 排队记录](https://github.com/anwaning2027-byte/WN-003-PrivateDocs-Clients/actions/runs/49262540297) 中，Android 构建及 APK 校验通过。Apple Silicon macOS 任务等待运行器期间取消，未进入构建。
 - [第二轮 Android](https://github.com/anwaning2027-byte/WN-003-PrivateDocs-Clients/actions/runs/49263924120) 使用提交 ac938ab189887d954d85e3e45b7d3204a86d1738，包含 PDF 系统保存后的读回检查。两份 arm64-v8a 原生库的所有 ELF LOAD 段均为 16,384 字节对齐，APK 整体通过 zipalign -c -P 16，验证 Android Debug v2 签名。包名为 online.anwaning.privatedocs，打包清单内未发现 INTERNET 权限声明。
 - [iOS 首次实际构建](https://github.com/anwaning2027-byte/WN-003-PrivateDocs-Clients/actions/runs/49264833793) 在 Intel macOS 15 的 Xcode 16.4 上产生了 aarch64-apple-ios 和 aarch64-apple-ios-sim Rust 静态库。Swift 编译报水印文本键路径类型错误，提交 0eed22f 修正了该错误。
-- [iOS 第二次实际构建](https://github.com/anwaning2027-byte/WN-003-PrivateDocs-Clients/actions/runs/49266515270) 编译越过水印文本错误，Xcode 报 App.swift 的 SwiftUI 主表达式无法在合理时间内完成类型检查。提交 f7a4ecf 将路由、系统文件交互、确认弹窗及结果预览拆为独立视图属性。已通过本地语法和静态复核，待下一轮授权后的 Xcode 验证。
+- [iOS 第二次实际构建](https://github.com/anwaning2027-byte/WN-003-PrivateDocs-Clients/actions/runs/49266515270) 编译越过水印文本错误，Xcode 报 App.swift 的 SwiftUI 主表达式无法在合理时间内完成类型检查。提交 f7a4ecf 将路由、系统文件交互、确认弹窗及结果预览拆为独立视图属性。已通过本地语法和静态复核。
+- [iOS 第三次实际构建](https://github.com/anwaning2027-byte/WN-003-PrivateDocs-Clients/actions/runs/49269088926) 在标准 Intel macOS 15 和 Xcode 16.4（16F6）使用提交 f4ba0039696dc036fad7883b5a7df6507314824e。SwiftUI 及共用 C 桥编译通过，arm64 模拟器与 iPhoneOS 均链接了对应 Rust 静态库。两个目标均返回 BUILD SUCCEEDED，并通过 Mach-O 目标平台和 C ABI 导出检查。
 
 ## 已复核的风险
 
@@ -32,8 +33,9 @@
 ## 交付与复验
 
 - Android 交付文件为 D:/Codex/wanning-privatedocs-clients/artifacts/c2/49263924120/android/PrivateDocs-debug-arm64-v8a.apk，共 36,761,599 字节。SHA-256 为 **57d07c76a7ac922aa40dee3b034e2db20c7c7240a0b02e25e2e680b0a324aee5**。下载后已再次验证全部 ELF 成员及校验和。Android 两次构建的 Actions 云端产物均已删除，GitHub 查询各运行的剩余产物数为 0。D 盘保留最新候选和验收记录。
-- 按运行器实际开始至结束时间逐作业向上取整，两轮 Android 和两轮实际 iOS 的计算折算约 0.934 美元。这是依据公开费率的估算。所有者提供的本月免费计算起始余额为 12 美元，本次只运行了标准实例。 [GitHub Actions 费用口径](https://docs.github.com/en/billing/reference/actions-runner-pricing)
+- iOS 模拟器 ZIP 保存在 D:/Codex/wanning-privatedocs-clients/artifacts/c2/49269088926/ios/PrivateDocs-iphonesimulator.zip，共 5,799,967 字节。SHA-256 为 **ec79024e68a9256fac06851d21368ae192969cf1ab39d9578b8ded72e7d9cd0e**。已回读校验 ZIP、Mach-O arm64 模拟器平台、应用标识及随包素材，云端产物已清理。iPhoneOS 输出用于无签名构建验证，真机安装和签名另行记录。
+- 按运行器实际开始至结束时间逐作业向上取整，第三轮 iOS 折算约 0.620 美元，C2 已执行任务累计约 1.554 美元。这是依据公开费率的估算。所有者核实本月免费计算起始余额为 12 美元，本次只使用已授权范围内的标准实例。 [GitHub Actions 费用口径](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 - D 盘 Dirty 标记依旧存在，执行期间未观察到实际读写或断连异常。本机未新增移动 SDK。阶段源码另存 C 盘恢复归档，并以提交的各 Git 对象和固定内核引用回读复核。
-- C2 Android 构建交付已完成。iOS 源码修正后的复跑、HarmonyOS 商业 SDK 构建及三端真机测试待完成。没有生成正式发行产物。
+- C2 的 Android 和 iOS 构建交付已完成。已冻结 Android APK 并等待所有者真机测试，HarmonyOS 保留现有候选。继续停在 C2，待 Android 真机反馈后统一评估进入 C3。
 
 [复现构建步骤](BUILD.md) · [真机复验记录表](C2-DEVICE-TEST.md) · [共享测试向量](../shared/TEST-VECTORS.md)
