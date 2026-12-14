@@ -45,7 +45,7 @@ class AndroidImageImportTest {
     @Test fun noExifPngAndJpegThroughContentUriAndRust() {
         for (name in listOf("plain.png", "plain.jpg", "undefined-orientation.jpg")) {
             withImage(name) { source, preview ->
-                assertEquals(Size(40, 24), source.processed)
+                assertEquals(Size(40, 24), source.size)
                 assertEquals(40, preview.width)
             }
         }
@@ -53,7 +53,7 @@ class AndroidImageImportTest {
 
     @Test fun jpegOrientationAppliedExactlyOnce() {
         withImage("orientation-six.jpg") { source, preview ->
-            assertEquals(Size(24, 40), source.processed)
+            assertEquals(Size(24, 40), source.size)
             assertEquals(24, preview.width)
             assertEquals(40, preview.height)
             val topRight = preview.getPixel(preview.width - 5, 5)
@@ -66,10 +66,10 @@ class AndroidImageImportTest {
         withSnapshot("plain.heic") { pending, caps ->
             val (source, session, preview) = Imports.ingest(pending, null, caps, true)
             try {
-                assertEquals(Size(40, 24), source.processed)
+                assertEquals(Size(40, 24), source.size)
                 assertEquals(SourceFormat.PNG, sourceFormat(source.file.readBytes()))
                 val reopened = Kernel.open(source.file.readBytes())
-                try { assertEquals(source.processed, Kernel.info(reopened)) } finally { Kernel.release(reopened) }
+                try { assertEquals(source.size, Kernel.info(reopened)) } finally { Kernel.release(reopened) }
             } finally {
                 source.file.delete()
                 preview.recycle()
