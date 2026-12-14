@@ -68,57 +68,86 @@ struct ClientView:View {
     @State private var chosenBatchFolder="处理副本"
 
     var body:some View {
-        VStack(spacing:0){
-            header
-            Group {
-                if phase != .active { Text("预览已隐藏").foregroundStyle(Design.muted).frame(maxWidth:.infinity,maxHeight:.infinity) }
-                else {
-                    switch store.screen {
-                    case .home: scroll { home }
-                    case .editor: EditorScreen(store:store)
-                    case .result: scroll { result }
-                    case .pdf: scroll { pdf }
-                    case .batch: scroll { batch }
-                    case .queue: scroll { queue }
-                    case .privacy: scroll { privacy }
-                    case .about: scroll { about }
-                    }
-                }
+        withPreviewSheets
+            .sheet(isPresented:Binding(get:{license != nil},set:{if !$0 {license=nil}})){
+                licenseSheet
             }
+    }
+
+    private var scaffold:some View {
+        VStack(spacing:0) {
+            header
+            routedScreen
             if store.busy && store.screen != .queue {
-                HStack {
-                    ProgressView()
-                    Text(store.progress.total > 0 ? "\(store.progress.completed) / \(store.progress.total)" : "处理中")
-                    Spacer(); Button("取消"){store.cancel()}.frame(minHeight:44)
-                }.padding(.horizontal,16).background(Design.surface)
+                progressBar
             }
         }
-        .frame(maxWidth:.infinity,maxHeight:.infinity).background(Design.background).foregroundStyle(Design.text)
+        .frame(maxWidth:.infinity,maxHeight:.infinity)
+        .background(Design.background)
+        .foregroundStyle(Design.text)
         .task {await store.start()}
         .onChange(of:phase){_,p in store.privacyCurtain(p == .active)}
         .onChange(of:store.pendingRatio){_,_ in ratio=true}
-        .onChange(of:photoItems){_,items in
-            guard !items.isEmpty else{return}
-            Task {
-                var urls:[URL]=[], names:[String]=[], unavailable=0
-                for (index,item) in items.enumerated() {
-                    do {
-                        guard let photo=try await item.loadTransferable(type:PickedPhoto.self) else {throw CoreFailure(code:33)}
-                        urls.append(photo.url);names.append("所选图片 \(index+1)")
-                    } catch {unavailable+=1}
-                }
-                await store.inspect(urls,names:names,staged:true)
-                if unavailable>0, store.notice==nil {
-                    store.notice=Notice(title:"\(unavailable) 张图片暂未取得",message:"可等待系统下载，或重新选择文件。")
-                }
-                photoItems=[]
+    }
+
+    @ViewBuilder private var routedScreen:some View {
+        if phase != .active {
+            Text("预览已隐藏").foregroundStyle(Design.muted).frame(maxWidth:.infinity,maxHeight:.infinity)
+        } else {
+            switch store.screen {
+            case .home: scroll { home }
+            case .editor: EditorScreen(store:store)
+            case .result: scroll { result }
+            case .pdf: scroll { pdf }
+            case .batch: scroll { batch }
+            case .queue: scroll { queue }
+            case .privacy: scroll { privacy }
+            case .about: scroll { about }
             }
+        }
+    }
+
+    private var progressBar:some View {
+        HStack {
+            ProgressView()
+            Text(store.progress.total > 0 ? "\(store.progress.completed) / \(store.progress.total)" : "处理中")
+            Spacer()
+            Button("取消"){store.cancel()}.frame(minHeight:44)
+        }.padding(.horizontal,16).background(Design.surface)
+    }
+
+    private var withImporters:some View {
+        scaffold
+        .onChange(of:photoItems){_,items in
+            if !items.isEmpty { Task { await importPhotos(items) } }
         }
         .photosPicker(isPresented:$photos,selection:$photoItems,maxSelectionCount:store.chosenMode == .single ? 1 : (store.caps?.items ?? 1),matching:.images,preferredItemEncoding:.current)
         .fileImporter(isPresented:$files,allowedContentTypes:[.image],allowsMultipleSelection:store.chosenMode != .single) { response in
             if case .success(let urls)=response {Task{await store.inspect(urls)}}
             if case .failure=response {store.notice=Notice(title:"无法取得文件",message:"请检查授权或等待系统提供文件。")}
         }
+    }
+
+    private func importPhotos(_ items:[PhotosPickerItem]) async {
+        var urls:[URL]=[], names:[String]=[], unavailable=0
+        for (index,item) in items.enumerated() {
+            do {
+                guard let photo=try await item.loadTransferable(type:PickedPhoto.self) else {throw CoreFailure(code:33)}
+                urls.append(photo.url)
+                names.append("所选图片 \(index+1)")
+            } catch {
+                unavailable+=1
+            }
+        }
+        await store.inspect(urls,names:names,staged:true)
+        if unavailable>0, store.notice==nil {
+            store.notice=Notice(title:"\(unavailable) 张图片暂未取得",message:"可等待系统下载，或重新选择文件。")
+        }
+        photoItems=[]
+    }
+
+    private var withFileDialogs:some View {
+        withImporters
         .fileExporter(isPresented:$saving,document:fileCopy,contentType:exportType,defaultFilename:exportName) { response in
             if case .success=response {store.saved=true}
             else {store.notice=Notice(title:"保存未完成",message:"请检查权限或可用空间。生成的副本仍可再次尝试。")}
@@ -130,6 +159,10 @@ struct ClientView:View {
             Button("本应用文档 / 处理副本"){Task{await store.launchBatch(folder:"处理副本")}}
             Button("本应用文档 / 材料交付"){Task{await store.launchBatch(folder:"材料交付")}}
         } message: {Text("每次建立独立目录。真正写入成功后才计为已保存。")}
+    }
+
+    private var withTaskAlerts:some View {
+        withFileDialogs
         .alert("确认取消任务？",isPresented:$cancelBatch){
             Button("继续处理",role:.cancel){}
             Button("取消任务",role:.destructive){store.cancel()}
@@ -146,44 +179,84 @@ struct ClientView:View {
             Button("修改目标大小"){store.tool = .compress}
             Button("取消体积限制并导出"){Task{var p=store.plan;p.target=nil;await store.edit(p);await store.export(compare:false)}}
         } message:{Text("当前没有生成符合要求的文件。")}
+    }
+
+    private var withNotices:some View {
+        withTaskAlerts
         .alert(item:$store.notice){notice in Alert(title:Text(notice.title),message:Text(notice.message),dismissButton:.default(Text("知道了")))}
         .alert("提交反馈前",isPresented:$feedback){
             Button("取消",role:.cancel){}
             Button("打开项目页"){if let u=URL(string:"https://anwaning.online/projects/privatedocs"){openURL(u)}}
         } message:{Text("不要上传真实证件或敏感资料。")}
+    }
+
+    private var withPreviewSheets:some View {
+        withNotices
         .sheet(isPresented:Binding(get:{!store.pending.isEmpty},set:{if !$0 {store.pending=[]}})){
-            NavigationStack {
-                scroll {
-                    Text("部分图片超出导入尺寸").font(.title2.bold())
-                    if let cap=store.caps {
-                        ForEach(Array(store.pending.enumerated()),id:\.offset){_,p in
-                            if !cap.fits(p.original){Text("\(p.name)：\(p.original.label) → \(cap.legal(p.original).label)")}
-                        }
-                    }
-                    Text("缩小可能影响文字清晰度。缩小仅用于本次导入，原图不变。")
-                    Button("缩小后导入"){Task{await store.confirmResize(1)}}.buttonStyle(.borderedProminent)
-                    Button("选择更小尺寸"){Task{await store.confirmResize(0.8)}}
-                    Button("重新选择"){store.pending=[];choice=true}
-                    Button("取消"){store.pending=[]}
-                }
-            }
+            resizeSheet
         }
         .sheet(item:$shareTarget){value in Activity(items:[value.url])}
-        .sheet(isPresented:$resultFull){NavigationStack{Group {
-            if let result=store.result {
-                if result.format==5 {PDFSurface(data:result.bytes)}
-                else if let image=result.image{ScrollView([.horizontal,.vertical]){ZoomableResult(image:image)}}
-            } else {Text("暂无结果")}
-        }.navigationTitle("结果预览").toolbar { Button("关闭"){resultFull=false} }}}
-        .sheet(item:$paperEdit){p in NavigationStack{scroll {
-            if let image=p.thumbnail {Image(uiImage:image).resizable().scaledToFit()}
-            Text("处理尺寸 \(p.source.processed.label)")
-        }.navigationTitle("页面预览").toolbar{Button("关闭"){paperEdit=nil}}}}
-        .sheet(isPresented:Binding(get:{license != nil},set:{if !$0 {license=nil}})){
-            NavigationStack{scroll{Text(license ?? "许可文本不可用。").textSelection(.enabled)}
-            .navigationTitle("许可证").toolbar{Button("关闭"){license=nil}}}
+        .sheet(isPresented:$resultFull){resultPreviewSheet}
+        .sheet(item:$paperEdit){page in pagePreviewSheet(page)}
+    }
+
+    private var resizeSheet:some View {
+        NavigationStack {
+            scroll {
+                Text("部分图片超出导入尺寸").font(.title2.bold())
+                if let cap=store.caps {
+                    ForEach(Array(store.pending.enumerated()),id:\.offset){_,p in
+                        if !cap.fits(p.original){Text("\(p.name)：\(p.original.label) → \(cap.legal(p.original).label)")}
+                    }
+                }
+                Text("缩小可能影响文字清晰度。缩小仅用于本次导入，原图不变。")
+                Button("缩小后导入"){Task{await store.confirmResize(1)}}.buttonStyle(.borderedProminent)
+                Button("选择更小尺寸"){Task{await store.confirmResize(0.8)}}
+                Button("重新选择"){store.pending=[];choice=true}
+                Button("取消"){store.pending=[]}
+            }
         }
     }
+
+    private var resultPreviewSheet:some View {
+        NavigationStack {
+            resultPreviewContent
+                .navigationTitle("结果预览")
+                .toolbar {Button("关闭"){resultFull=false}}
+        }
+    }
+
+    @ViewBuilder private var resultPreviewContent:some View {
+        if let result=store.result {
+            if result.format==5 {
+                PDFSurface(data:result.bytes)
+            } else if let image=result.image {
+                ScrollView([.horizontal,.vertical]) {ZoomableResult(image:image)}
+            }
+        } else {
+            Text("暂无结果")
+        }
+    }
+
+    private func pagePreviewSheet(_ page:Page)->some View {
+        NavigationStack {
+            scroll {
+                if let image=page.thumbnail {Image(uiImage:image).resizable().scaledToFit()}
+                Text("处理尺寸 \(page.source.processed.label)")
+            }
+            .navigationTitle("页面预览")
+            .toolbar {Button("关闭"){paperEdit=nil}}
+        }
+    }
+
+    private var licenseSheet:some View {
+        NavigationStack {
+            scroll {Text(license ?? "许可文本不可用。").textSelection(.enabled)}
+                .navigationTitle("许可证")
+                .toolbar {Button("关闭"){license=nil}}
+        }
+    }
+
     var header:some View {
         HStack{
             if store.screen != .home { Button(action:back){Image(systemName:"chevron.left").frame(minWidth:44,minHeight:44)}.accessibilityLabel("返回") }
