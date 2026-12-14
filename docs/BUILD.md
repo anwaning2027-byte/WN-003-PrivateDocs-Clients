@@ -28,7 +28,7 @@ APK 只打包 arm64-v8a。验证包括调试签名、包名和 ABI、所有原�
 
 ## iOS
 
-标准 macOS 15 arm64 运行器，Xcode 16.4。使用其预装的 iOS 18.5 SDK。候选部署目标 iOS 17，最终发行门槛沿用所有者决议。脚本构建 AArch64 Apple 模拟器目标和 iPhoneOS 目标，调用 xcodebuild 编译 SwiftUI 和共用 C 桥、链接实际 Rust 归档、检查 Mach-O 平台和 ABI 符号。均禁用正式代码签名。只提取模拟器候选，设备二进制作为无签名链接验证记录。
+标准 macOS 15 arm64 运行器，Xcode 16.4。可手动选择标准 macos-15-intel，从 Intel 主机交叉构建 arm64 目标。使用其预装的 iOS 18.5 SDK。候选部署目标 iOS 17，最终发行门槛沿用所有者决议。脚本构建 AArch64 Apple 模拟器目标和 iPhoneOS 目标，调用 xcodebuild 编译 SwiftUI 和共用 C 桥、链接实际 Rust 归档、检查 Mach-O 平台和 ABI 符号。均禁用正式代码签名。只提取模拟器候选，设备二进制作为无签名链接验证记录。
 
 ~~~sh
 export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
