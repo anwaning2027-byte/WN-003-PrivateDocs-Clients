@@ -88,7 +88,7 @@ struct PlanTools:View {
         VStack(alignment:.leading,spacing:6){
             Toggle("启用水印",isOn:Binding(get:{plan.watermark != nil},set:{v in var p=plan;p.watermark=v ? Mark():nil;plan=p}))
             if let mark=plan.watermark{
-                DeferredText(initial:mark.text,commit:{change in self.mark(.text,change)})
+                DeferredText(initial:mark.text,commit:{change in self.mark(\.text,change)})
                 Menu("快捷用途"){
                     ForEach(["仅限租房使用","仅限入职办理","仅限业务核验"],id:\.self){t in Button(t){self.mark(\.text,t)}}
                     Button("自定义模板"){custom=true}
