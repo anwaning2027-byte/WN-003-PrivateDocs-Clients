@@ -5,7 +5,7 @@
 ~~~sh
 git submodule update --init --recursive
 git -C third_party/privatedocs-core rev-parse HEAD
-# 6f1a191e79718b296de23ffb90388ea5913dcf70
+# 7c182411c4e09fca2dc3f287ed9d4b3eb638828f
 ~~~
 
 ## GitHub Actions

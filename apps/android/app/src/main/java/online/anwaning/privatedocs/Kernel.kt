@@ -22,8 +22,15 @@ object Kernel {
         if(r[7].toInt() shr 16 != 1)throw CoreError(24)
         return Caps(r[1].toInt(),r[2],r[3].toInt(),r[4].toInt(),r[5].toInt(),r[6].toInt())
     }
-    fun open(bytes:ByteArray,raw:Size?=null):Long =
-        checked(if(raw==null)call(1,data=bytes) else call(2,a=raw.width,b=raw.height,data=bytes))[1]
+    fun open(bytes:ByteArray,raw:Size?=null):Long {
+        if(bytes.isEmpty() || raw!=null &&
+            (raw.width<=0 || raw.height<=0 || raw.area!=bytes.size.toLong()/4 || bytes.size%4!=0))
+            throw CoreError(1)
+        val handle=checked(if(raw==null)call(1,data=bytes)
+            else call(2,a=raw.width,b=raw.height,c=0,data=bytes))[1]
+        if(handle==0L)throw CoreError(37)
+        return handle
+    }
     fun info(id:Long):Size {val r=checked(call(3,id));return Size(r[2].toInt(),r[3].toInt())}
     fun edit(id:Long,plan:Plan,reset:Boolean=false){checked(call(4,id,a=if(reset)1 else 2,data=plan.json().toString().encodeToByteArray()))}
     fun prepare(id:Long,mode:Int)=checked(call(7,id,a=mode,b=if(mode==1)0 else 960))[1]

@@ -4,7 +4,7 @@ import hashlib, importlib, json, re, subprocess, sys
 import xml.etree.ElementTree as XML
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = "6f1a191e79718b296de23ffb90388ea5913dcf70"
+PIN = "7c182411c4e09fca2dc3f287ed9d4b3eb638828f"
 CORE = ROOT / "third_party/privatedocs-core"
 sys.path.insert(0, str(ROOT / ".local/syntax"))
 for row in (ROOT / "docs/UI1-FREEZE.sha256").read_text().splitlines():

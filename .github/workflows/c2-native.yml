@@ -33,8 +33,10 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
-      - name: Compile, link, package and verify APK
+      - name: Test, compile, link, package and verify APK
         shell: bash
+        env:
+          WN_ANDROID_TEST_SIGNING: ${{ secrets.WN_ANDROID_TEST_SIGNING }}
         run: bash scripts/c2-android.sh "$RUNNER_TEMP/c2-android"
       - name: Store verified debug candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

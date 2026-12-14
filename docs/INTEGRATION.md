@@ -1,6 +1,6 @@
 # C1 内核接入约定
 
-公开 Rust 内核固定为 6f1a191e79718b296de23ffb90388ea5913dcf70。以子模块的 [C 头文件](../third_party/privatedocs-core/bindings/c-abi/include/wanning_privatedocs.h) 和 [Schema](../third_party/privatedocs-core/shared/schemas) 为准。客户端启动检查 ABI 1.0 和能力限制，UI 参数送入内核统一校验。C1 没有调试替身。各端构建缺少固定 Rust 库时会报错，运行中实际内核错误显示在对应操作。
+公开 Rust 内核固定为 7c182411c4e09fca2dc3f287ed9d4b3eb638828f。以子模块的 [C 头文件](../third_party/privatedocs-core/bindings/c-abi/include/wanning_privatedocs.h) 和 [Schema](../third_party/privatedocs-core/shared/schemas) 为准。客户端启动检查 ABI 1.0 和能力限制，UI 参数送入内核统一校验。C1 没有调试替身。各端构建缺少固定 Rust 库时会报错，运行中实际内核错误显示在对应操作。
 
 | 业务动作 | C ABI | 平台责任 |
 | --- | --- | --- |

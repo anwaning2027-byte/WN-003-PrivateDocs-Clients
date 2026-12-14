@@ -34,7 +34,7 @@ class Store(app:Application):AndroidViewModel(app) {
     var notice by mutableStateOf<String?>(null)
     var targetFailed by mutableStateOf(false)
     var ratioConfirm by mutableStateOf<Boolean?>(null)
-    var pending by mutableStateOf<List<Pending>>(emptyList())
+    internal var pending by mutableStateOf<List<Pending>>(emptyList())
     var pick=Pick.SINGLE
     var scenario:Scenario?=null
     var paper by mutableStateOf(Paper())
@@ -70,6 +70,8 @@ class Store(app:Application):AndroidViewModel(app) {
             }
             try {
                 work()
+            } catch (error: ImportFailure) {
+                notice = error.message
             } catch (error: CoreError) {
                 if (error.code in 31..32) targetFailed = true else notice = error.message
             } catch (error: UnsupportedOperationException) {
@@ -115,9 +117,12 @@ class Store(app:Application):AndroidViewModel(app) {
                 }
                 images to rejected
             }
-            if(all.any{!budget.fits(it.original)})pending=all
-            else if(all.isNotEmpty())accept(all,budget,0.0)
-            if(rejected.isNotEmpty())reportRejected(rejected)
+            if(all.any{!budget.fits(it.original)}){
+                pending=all
+                if(rejected.isNotEmpty())reportRejected(rejected)
+            }else if(all.isNotEmpty()){
+                accept(all,budget,0.0,rejected)
+            }else if(rejected.isNotEmpty())reportRejected(rejected)
         }
     }
     fun example(key:String="document"){
@@ -129,9 +134,9 @@ class Store(app:Application):AndroidViewModel(app) {
         val budget=cap ?: return;val list=pending;pending=emptyList()
         perform{accept(list,budget,factor)}
     }
-    private suspend fun accept(all:List<Pending>,caps:Caps,factor:Double){
+    private suspend fun accept(all:List<Pending>,caps:Caps,factor:Double,earlierRejections:List<String> = emptyList()){
         releaseEditor()
-        val rejected=mutableListOf<String>()
+        val rejected=earlierRejections.toMutableList()
         for((index,p) in all.withIndex()){
             if(cancelEarly)throw CoreError(28)
             val a=if(caps.fits(p.original))null else caps.legal(p.original,factor)
@@ -155,7 +160,11 @@ class Store(app:Application):AndroidViewModel(app) {
         }
         if(rejected.isNotEmpty())reportRejected(rejected)
     }
-    private fun importReason(e:Exception)=if(e is CoreError)errorText(e.code) else "无法读取文件。"
+    private fun importReason(error:Exception)=when(error){
+        is ImportFailure -> error.message ?: "图片导入未完成。"
+        is CoreError -> errorText(error.code)
+        else -> "无法读取文件。"
+    }
     private fun reportRejected(rejected:List<String>){
         notice="有 "+rejected.size+" 张图片未导入。\n"+rejected.take(3).joinToString("\n")
     }

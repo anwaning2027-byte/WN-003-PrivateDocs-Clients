@@ -37,7 +37,39 @@ fi
 
 rustup toolchain install 1.96.0 --profile minimal --target aarch64-linux-android
 python3 scripts/build_core.py android
-"$gradle" -p apps/android --no-daemon --console=plain :app:assembleDebug
+
+# The owner-approved test signing secret is required on Actions, including retries.
+if [[ -n "${WN_ANDROID_TEST_SIGNING:-}" ]]; then
+    signing_dir="$(mktemp -d "$out/signing.XXXXXXXX")"
+    export WN_ANDROID_TEST_STORE="$signing_dir/private-test.p12"
+    trap 'rm -f -- "$WN_ANDROID_TEST_STORE"; rmdir -- "$signing_dir"' EXIT
+    WN_ANDROID_TEST_PASSWORD="$(python3 - <<'PY_SIGNING'
+import base64
+import json
+import os
+from pathlib import Path
+
+config = json.loads(os.environ["WN_ANDROID_TEST_SIGNING"])
+path = Path(os.environ["WN_ANDROID_TEST_STORE"])
+with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as store:
+    store.write(base64.b64decode(config["store"], validate=True))
+print(config["password"])
+PY_SIGNING
+)"
+    if [[ ! "$WN_ANDROID_TEST_PASSWORD" =~ ^[0-9A-F]{64}$ ]]; then
+        echo "Invalid test signing configuration"
+        exit 1
+    fi
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+        printf '::add-mask::%s\n' "$WN_ANDROID_TEST_PASSWORD"
+    fi
+    export WN_ANDROID_TEST_PASSWORD
+elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    echo "Missing authorized test signing secret"
+    exit 1
+fi
+unset WN_ANDROID_TEST_SIGNING
+"$gradle" -p apps/android --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 candidate=PrivateDocs-debug-arm64-v8a.apk
 cp apps/android/app/build/outputs/apk/debug/app-debug.apk "$out/candidate/$candidate"
 
@@ -49,7 +81,23 @@ report="$out/candidate/Android-validation.txt"
     "$gradle" --version
     grep 'Pkg.Revision' "$ndk/source.properties" "$tools/source.properties"
     "$sdk/cmake/3.31.5/bin/cmake" --version
-    "$tools/apksigner" verify --verbose --print-certs "$out/candidate/$candidate"
+    python3 - "$root/apps/android/app/build/test-results/testDebugUnitTest" <<'PY_TEST_RESULTS'
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+results = [ET.parse(path).getroot() for path in Path(sys.argv[1]).glob("TEST-*.xml")]
+count = sum(int(item.attrib["tests"]) for item in results)
+if not count or any(int(item.attrib.get("failures", 0)) or int(item.attrib.get("errors", 0)) for item in results):
+    raise SystemExit("Missing or failing Android JVM tests")
+print(f"Android JVM unit tests: {count} passed")
+print("Android instrumentation APK built; on-device tests require a connected device.")
+PY_TEST_RESULTS
+    signature="$("$tools/apksigner" verify --verbose --print-certs "$out/candidate/$candidate")"
+    printf '%s\n' "$signature"
+    if [[ -n "${WN_ANDROID_TEST_STORE:-}" ]]; then
+        grep -Fx 'Signer #1 certificate SHA-256 digest: 87d12a5a5c5d70d927f2758d2685f30d72e2275e510c0c83bc6cb4e55065d62c' <<< "$signature"
+    fi
     "$tools/zipalign" -c -P 16 -v 4 "$out/candidate/$candidate"
     python3 scripts/check_android_apk.py "$out/candidate/$candidate"
     "$tools/aapt" dump badging "$out/candidate/$candidate" | grep -E '^(package|sdkVersion|targetSdkVersion|native-code):'

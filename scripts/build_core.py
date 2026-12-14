@@ -7,7 +7,7 @@ import subprocess
 
 root=Path(__file__).resolve().parents[1]
 core=root/"third_party/privatedocs-core"
-pin="6f1a191e79718b296de23ffb90388ea5913dcf70"
+pin="7c182411c4e09fca2dc3f287ed9d4b3eb638828f"
 parser=argparse.ArgumentParser()
 parser.add_argument("platform", choices=["ios","android","ohos"])
 parser.add_argument("--offline-config", type=Path)

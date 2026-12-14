@@ -1,5 +1,6 @@
 package online.anwaning.privatedocs
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,99 +10,250 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
-data class Pending(val name:String,val file:File,val original:Size,val systemDecode:Boolean)
+internal data class Pending(val name: String, val file: File, val original: Size, val format: SourceFormat)
 
-object Imports {
-    fun folder(c:Context)=File(c.cacheDir,"privatedocs-session").apply{mkdirs()}
-    fun clean(c:Context){
-        folder(c).listFiles()?.filter(File::isFile)?.forEach(File::delete)
-        File(c.cacheDir,"privatedocs-share").listFiles()?.filter(File::isFile)?.forEach(File::delete)
+internal object Imports {
+    private fun folder(context: Context) = File(context.cacheDir, "privatedocs-session").apply { mkdirs() }
+
+    fun clean(context: Context) {
+        folder(context).listFiles()?.filter(File::isFile)?.forEach(File::delete)
+        File(context.cacheDir, "privatedocs-share").listFiles()?.filter(File::isFile)?.forEach(File::delete)
     }
-    fun snapshot(context:Context,uri:Uri,caps:Caps):Pending {
-        val display=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)
-            ?.use { if(it.moveToFirst())it.getString(0) else null } ?: "所选图片"
-        val file=File(folder(context),UUID.randomUUID().toString())
+
+    fun snapshot(context: Context, uri: Uri, caps: Caps): Pending {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw ImportFailure(ImportStage.ACCESS)
+        val resolver = context.contentResolver
+        val file = File(folder(context), UUID.randomUUID().toString())
         try {
-            val input=context.contentResolver.openInputStream(uri) ?: throw CoreError(33)
-            input.use{src->file.outputStream().use{dst->
-                val buffer=ByteArray(32768)
-                var total=0
-                while(true){
-                    val n=src.read(buffer); if(n<0)break
-                    total+=n;if(total>caps.input)throw CoreError(22)
-                    dst.write(buffer,0,n)
-                }
-            }}
-            return inspect(file,display)
-        }catch(e:Exception){file.delete();throw e}
-    }
-    fun sample(context:Context,key:String,caps:Caps):Pending {
-        if(key !in setOf("document","employment","rental","chat"))throw CoreError(16)
-        val file=File(folder(context),UUID.randomUUID().toString())
-        context.assets.open("samples/$key.png").use{src->file.outputStream().use{src.copyTo(it)}}
-        if(file.length()>caps.input){file.delete();throw CoreError(22)}
-        return inspect(file,"虚构资料示例")
-    }
-    private fun inspect(file:File,name:String):Pending {
-        val meta=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-        BitmapFactory.decodeFile(file.path,meta)
-        val mime=meta.outMimeType ?: throw CoreError(18)
-        val heic=mime=="image/heic"||mime=="image/heif"
-        if(!heic&&mime !in setOf("image/jpeg","image/png","image/webp"))throw CoreError(16)
-        val w=meta.outWidth;val h=meta.outHeight
-        if(w<=0||h<=0)throw CoreError(18)
-        val orientation=try{ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION,1)}catch(_:Exception){1}
-        val swap=orientation in 5..8
-        return Pending(name,file,if(swap)Size(h,w)else Size(w,h),heic)
-    }
-    fun ingest(p:Pending,allowed:Size?,caps:Caps,forMulti:Boolean):Triple<Source,Long,Bitmap> {
-        val request=allowed ?: p.original
-        if(!caps.fits(request))throw CoreError(22)
-        val adapt=p.systemDecode||allowed!=null
-        val id=if(adapt)0L else Kernel.open(p.file.readBytes())
-        var session=id
-        try {
-            var alpha=false
-            var file=p.file
-            val image=ImageDecoder.decodeBitmap(ImageDecoder.createSource(p.file)){decoder,info,_->
-                if(info.isAnimated)throw CoreError(17)
-                decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
-                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-                if(allowed!=null)decoder.setTargetSize(allowed.width,allowed.height)
-            }
-            try {
-                val size=Size(image.width,image.height)
-                if(adapt && image.colorSpace?.isSrgb != true)throw CoreError(21)
-                if(!caps.fits(size)||size.area*4>caps.raw)throw CoreError(22)
-                val row=IntArray(image.width)
-                val pixels=if(adapt)ByteArray((size.area*4).toInt())else null
-                for(y in 0 until image.height){
-                    image.getPixels(row,0,row.size,0,y,image.width,1)
-                    for(x in row.indices){
-                        val value=row[x]
-                        if((value ushr 24)!=255)alpha=true
-                        if(pixels!=null){
-                            val i=(y*image.width+x)*4
-                            pixels[i]=(value ushr 16).toByte();pixels[i+1]=(value ushr 8).toByte()
-                            pixels[i+2]=value.toByte();pixels[i+3]=(value ushr 24).toByte()
+            val descriptor = try {
+                resolver.openAssetFileDescriptor(uri, "r")
+            } catch (_: SecurityException) {
+                throw ImportFailure(ImportStage.ACCESS)
+            } catch (_: IOException) {
+                throw ImportFailure(ImportStage.READ)
+            } catch (_: IllegalArgumentException) {
+                throw ImportFailure(ImportStage.ACCESS)
+            } ?: throw ImportFailure(ImportStage.READ)
+            val copied = try {
+                descriptor.use { asset ->
+                    val expected = asset.declaredLength
+                    asset.createInputStream().use { input ->
+                        val output = try { file.outputStream() } catch (_: IOException) {
+                            throw ImportFailure(ImportStage.CACHE)
                         }
+                        output.use { copyImageBytes(input, it, expected, caps.input) }
                     }
                 }
-                if(pixels!=null){
-                    session=Kernel.open(pixels,size)
-                    if(forMulti){val job=Kernel.checked(Kernel.call(18,session,a=1,data=Plan(encoding=Encoding("png")).json().toString().encodeToByteArray()))[1]
-                    try {
-                        Kernel.checked(Kernel.call(10,job))
-                        val png=Kernel.read(job).bytes
-                        if(png.size>caps.input)throw CoreError(22)
-                        file=File(p.file.parentFile,UUID.randomUUID().toString()+".png")
-                        file.writeBytes(png)
-                    }finally{Kernel.release(job)}}
+            } catch (_: SecurityException) {
+                throw ImportFailure(ImportStage.ACCESS)
+            } catch (_: IOException) {
+                throw ImportFailure(ImportStage.READ)
+            }
+            if (file.length() != copied) throw ImportFailure(ImportStage.CACHE)
+            // Display name is optional. A provider need only grant access to the chosen bytes.
+            val name = try {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
                 }
-            }finally{image.recycle()}
-            return Triple(Source(p.name,file,p.original,Kernel.info(session),alpha),session,Kernel.original(session))
-        }catch(e:Exception){Kernel.release(session);throw e}
+            } catch (_: RuntimeException) { null }
+            return inspect(file, name?.takeIf(String::isNotBlank) ?: "所选图片")
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
+    }
+
+    fun sample(context: Context, key: String, caps: Caps): Pending {
+        if (key !in setOf("document", "employment", "rental", "chat")) throw ImportFailure(ImportStage.FORMAT)
+        val file = File(folder(context), UUID.randomUUID().toString())
+        try {
+            context.assets.open("samples/$key.png").use { input ->
+                file.outputStream().use { copyImageBytes(input, it, -1, caps.input) }
+            }
+            return inspect(file, "虚构资料示例")
+        } catch (error: Exception) {
+            file.delete()
+            throw error
+        }
+    }
+
+    private fun inspect(file: File, name: String): Pending {
+        val format = try {
+            file.inputStream().use { input ->
+                val prefix = ByteArray(256)
+                var used = 0
+                while (used < prefix.size) {
+                    val count = input.read(prefix, used, prefix.size - used)
+                    if (count <= 0) break
+                    used += count
+                }
+                sourceFormat(prefix.copyOf(used))
+            }
+        } catch (_: IOException) {
+            throw ImportFailure(ImportStage.CACHE)
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        try {
+            file.inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
+        } catch (_: IOException) {
+            throw ImportFailure(ImportStage.CACHE)
+        }
+        val dimensions = if (format == SourceFormat.HEIF || bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            decodedBounds(file)
+        } else {
+            val orientation = try {
+                ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
+            } catch (_: IOException) {
+                ExifInterface.ORIENTATION_UNDEFINED
+            } catch (_: RuntimeException) {
+                ExifInterface.ORIENTATION_UNDEFINED
+            }
+            // Only the displayed source dimensions are estimated here. Rust rotates encoded input.
+            orientedBounds(bounds.outWidth, bounds.outHeight, orientation)
+        }
+        return Pending(name, file, dimensions, format)
+    }
+
+    private class BoundsRead(val size: Size) : RuntimeException()
+
+    private fun decodedBounds(file: File): Size {
+        try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { _, info, _ ->
+                if (info.isAnimated) throw ImportFailure(ImportStage.FORMAT)
+                // Exit the header callback before allocating the bitmap.
+                throw BoundsRead(Size(info.size.width, info.size.height))
+            }.recycle()
+        } catch (header: BoundsRead) {
+            if (header.size.width > 0 && header.size.height > 0) return header.size
+        } catch (error: ImageDecoder.DecodeException) {
+            throw ImportFailure(ImportStage.HEADER, error.error)
+        } catch (_: IOException) {
+            throw ImportFailure(ImportStage.HEADER)
+        } catch (_: IllegalArgumentException) {
+            throw ImportFailure(ImportStage.HEADER)
+        }
+        throw ImportFailure(ImportStage.HEADER)
+    }
+
+    fun ingest(pending: Pending, allowed: Size?, caps: Caps, forMulti: Boolean): Triple<Source, Long, Bitmap> {
+        if (!caps.fits(allowed ?: pending.original)) throw ImportFailure(ImportStage.LIMIT)
+        val adapted = pending.format == SourceFormat.HEIF || allowed != null
+        var session = 0L
+        var snapshot = pending.file
+        try {
+            val alpha = if (adapted) {
+                val pixels = decodePixels(pending.file, allowed, caps)
+                // Bitmap.getPixels yields straight sRGB ARGB. Repacking gives tight RGBA, already oriented.
+                session = coreImport { Kernel.open(pixels.data, pixels.size) }
+                if (forMulti) snapshot = normalizedSnapshot(pending.file, session, caps)
+                pixels.alpha
+            } else {
+                val length = pending.file.length()
+                if (length <= 0) throw ImportFailure(ImportStage.LENGTH)
+                if (length > caps.input) throw ImportFailure(ImportStage.LIMIT)
+                val bytes = try { pending.file.readBytes() } catch (_: IOException) {
+                    throw ImportFailure(ImportStage.CACHE)
+                }
+                if (bytes.size.toLong() != length || pending.file.length() != length)
+                    throw ImportFailure(ImportStage.LENGTH)
+                if (bytes.size > caps.input) throw ImportFailure(ImportStage.LIMIT)
+                session = coreImport { Kernel.open(bytes) }
+                // Keep lossless alpha-capable sources safe by default, including alpha lost in a thumbnail.
+                pending.format.mayHaveAlpha
+            }
+            val dimensions = coreImport { Kernel.info(session) }
+            val original = if (adapted) pending.original else dimensions
+            return Triple(Source(pending.name, snapshot, original, dimensions, alpha), session,
+                coreImport { Kernel.original(session) })
+        } catch (error: Exception) {
+            if (session != 0L) Kernel.release(session)
+            if (snapshot != pending.file) snapshot.delete()
+            pending.file.delete()
+            throw error
+        }
+    }
+
+    private data class Pixels(val data: ByteArray, val size: Size, val alpha: Boolean)
+
+    private fun decodePixels(file: File, allowed: Size?, caps: Caps): Pixels {
+        val image = try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+                if (info.isAnimated) throw ImportFailure(ImportStage.FORMAT)
+                val requested = allowed ?: Size(info.size.width, info.size.height)
+                if (!caps.fits(requested) || requested.area * 4 > caps.raw) throw ImportFailure(ImportStage.LIMIT)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                decoder.setOnPartialImageListener { false }
+                if (allowed != null) decoder.setTargetSize(allowed.width, allowed.height)
+            }
+        } catch (error: ImageDecoder.DecodeException) {
+            throw ImportFailure(ImportStage.DECODE, error.error)
+        } catch (_: IOException) {
+            throw ImportFailure(ImportStage.DECODE)
+        } catch (_: IllegalArgumentException) {
+            throw ImportFailure(ImportStage.DECODE)
+        }
+        try {
+            val size = Size(image.width, image.height)
+            if (image.colorSpace?.isSrgb != true) throw ImportFailure(ImportStage.COLOR)
+            if (!caps.fits(size) || size.area * 4 > caps.raw) throw ImportFailure(ImportStage.LIMIT)
+            val row = IntArray(image.width)
+            val data = ByteArray((size.area * 4).toInt())
+            var alpha = false
+            var i = 0
+            for (y in 0 until image.height) {
+                image.getPixels(row, 0, row.size, 0, y, image.width, 1)
+                for (pixel in row) {
+                    if ((pixel ushr 24) != 255) alpha = true
+                    data[i++] = (pixel ushr 16).toByte()
+                    data[i++] = (pixel ushr 8).toByte()
+                    data[i++] = pixel.toByte()
+                    data[i++] = (pixel ushr 24).toByte()
+                }
+            }
+            return Pixels(data, size, alpha)
+        } finally { image.recycle() }
+    }
+
+    private fun normalizedSnapshot(file: File, session: Long, caps: Caps): File {
+        val png = coreImport {
+            val data = Plan(encoding=Encoding("png")).json().toString().encodeToByteArray()
+            val job = Kernel.checked(Kernel.call(18, session, a=1, data=data))[1]
+            try {
+                Kernel.checked(Kernel.call(10, job))
+                Kernel.read(job).bytes
+            } finally { Kernel.release(job) }
+        }
+        if (png.size > caps.input) throw ImportFailure(ImportStage.LIMIT)
+        val snapshot = File(file.parentFile, UUID.randomUUID().toString()+".png")
+        try {
+            snapshot.writeBytes(png)
+            if (snapshot.length() != png.size.toLong()) throw ImportFailure(ImportStage.CACHE)
+            return snapshot
+        } catch (_: IOException) {
+            snapshot.delete()
+            throw ImportFailure(ImportStage.CACHE)
+        } catch (error: ImportFailure) {
+            snapshot.delete()
+            throw error
+        }
+    }
+
+    private inline fun <T> coreImport(run: () -> T): T = try {
+        run()
+    } catch (error: CoreError) {
+        val stage = when (error.code) {
+            16, 17 -> ImportStage.FORMAT
+            19 -> ImportStage.ORIENTATION
+            20, 21 -> ImportStage.COLOR
+            22, 35, 36 -> ImportStage.LIMIT
+            else -> ImportStage.CORE
+        }
+        throw ImportFailure(stage, error.code)
+    } catch (_: LinkageError) {
+        throw ImportFailure(ImportStage.BRIDGE)
     }
 }

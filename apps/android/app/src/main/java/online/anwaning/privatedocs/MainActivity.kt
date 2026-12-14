@@ -1,5 +1,7 @@
 package online.anwaning.privatedocs
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Bitmap
@@ -91,6 +93,34 @@ class MainActivity:ComponentActivity() {
     val doc=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){if(it!=null)store.fromUris(listOf(it))}
     val photos=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){if(it!=null)store.fromUris(listOf(it))}
     val photosMany=rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(64)){store.fromUris(it)}
+    val legacyAlbum=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){ result ->
+        if(result.resultCode==Activity.RESULT_OK)store.fromUris(AlbumPicker.selected(result.data))
+    }
+    fun launchLegacyAlbum(){
+        try {
+            val intent=AlbumPicker.legacyIntent(context,store.pick!=Pick.SINGLE)
+            if(intent==null)store.notice="系统未提供可用的相册选择入口，可以改用“从文件选择”。（I13）"
+            else legacyAlbum.launch(intent)
+        }catch(_:ActivityNotFoundException){
+            store.notice="系统相册选择入口不可用，可以改用“从文件选择”。（I13）"
+        }catch(_:SecurityException){
+            store.notice="系统拒绝打开相册选择入口，可以改用“从文件选择”。（I13）"
+        }
+    }
+    fun launchAlbumPicker(){
+        if(!ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)){
+            launchLegacyAlbum()
+            return
+        }
+        val request=PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        try {
+            if(store.pick==Pick.SINGLE)photos.launch(request) else photosMany.launch(request)
+        }catch(_:ActivityNotFoundException){
+            launchLegacyAlbum()
+        }catch(_:SecurityException){
+            launchLegacyAlbum()
+        }
+    }
     val persist:(Uri?)->Unit={uri->
         val value=saveRequest
         saveRequest=null
@@ -334,7 +364,7 @@ class MainActivity:ComponentActivity() {
                 }
                 Screen.ABOUT->ScrollPage{
                     Text("关于隐私文档",style=MaterialTheme.typography.headlineSmall)
-                    Text("晚宁共创计划 #003 · 客户端候选 0.1.0 · 内核 0.1.0 · ABI 1.0")
+                    Text("晚宁共创计划 #003 · 客户端候选 0.1.1 · 内核 0.1.0 · ABI 1.0")
                     TextButton(onClick={store.go(Screen.PRIVACY)}){Text("隐私声明（离线）")}
                     TextButton(onClick={licenses=true}){Text("开源内核与许可证（离线）")}
                     TextButton(onClick={feedback=true}){Text("反馈与建议")}
@@ -347,11 +377,19 @@ class MainActivity:ComponentActivity() {
         }
     }
     if(picker)AlertDialog(onDismissRequest={picker=false},title={Text("选择图片")},text={
-        Column{TextButton(onClick={picker=false
-            val req=PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            if(store.pick==Pick.SINGLE)photos.launch(req) else photosMany.launch(req)
-        }){Text("系统相册")}
-        TextButton(onClick={picker=false;if(store.pick==Pick.SINGLE)doc.launch(arrayOf("image/*"))else docs.launch(arrayOf("image/*"))}){Text("系统文件")}}
+        Column {
+            TextButton(onClick={picker=false;launchAlbumPicker()}){Text("从相册选择")}
+            TextButton(onClick={
+                picker=false
+                try {
+                    if(store.pick==Pick.SINGLE)doc.launch(arrayOf("image/*")) else docs.launch(arrayOf("image/*"))
+                }catch(_:ActivityNotFoundException){
+                    store.notice="系统未提供文件选择入口。（I14）"
+                }catch(_:SecurityException){
+                    store.notice="系统拒绝打开文件选择入口。（I14）"
+                }
+            }){Text("从文件选择")}
+        }
     },confirmButton={TextButton(onClick={picker=false}){Text("取消")}})
     val cap=store.cap
     if(store.pending.isNotEmpty()&&cap!=null)AlertDialog(onDismissRequest={store.pending=emptyList()},title={Text("部分图片超出导入尺寸")},text={
