@@ -1,6 +1,7 @@
 import { Palette, canvasColor } from './Design';
 import { Encoding, Effect, Mark, Plan, RectPx, Region, Size, Target, Tool, civilDate } from './Domain';
 import { Store } from './Store';
+import { changeMask, edgeAnchor, hitMask, maskHandles, MaskTarget } from './MaskGeometry';
 
 @Component
 export struct NumericField {
@@ -250,53 +251,134 @@ export struct EditorScreen {
   @State shape:string='solid';
   @State collapsed:boolean=false;
   @State zoom:number=1;
-  @State baseZoom:number=1;
   @State panX:number=0;
   @State panY:number=0;
-  @State baseX:number=0;
-  @State baseY:number=0;
   @State canvasWidth:number=340;
   @State ghost?:RectPx;
+  @State canvasOwnsTouch:boolean=false;
+  private fingers:number[]=[];
+  private mask?:MaskTarget;
   private startRect?:RectPx;
-  private scale():number{
-    const s=this.store.source?.size??new Size(1200,900);
-    return Math.min(this.canvasWidth/s.width,300/s.height);
+  private startPlan?:Plan;
+  private startSource?:string;
+  private startX:number=0;
+  private startY:number=0;
+  private startScale:number=1;
+  private baseX:number=0;
+  private baseY:number=0;
+  private baseZoom:number=1;
+  private span:number=1;
+  private pinchA:number=-1;
+  private pinchB:number=-1;
+  private multi:boolean=false;
+
+  private sourceSize():Size {
+    return this.store.source?.size??new Size(1200,900);
   }
-  private rect(index:number):RectPx{
+  private scale():number {
+    const s=this.sourceSize();
+    return Math.min(this.canvasWidth/s.width,300/s.height)*this.zoom;
+  }
+  private left():number {
+    return (this.canvasWidth-this.sourceSize().width*this.scale())/2+this.panX;
+  }
+  private top():number {
+    return (310-this.sourceSize().height*this.scale())/2+this.panY;
+  }
+  private rect(index:number):RectPx {
     return index===this.selected&&this.ghost?this.ghost:(this.store.plan.regions[index]?.rect??new RectPx(0,0,1,1));
   }
-  private startDrag(index:number):void{
-    this.selected=index;
-    const r=this.store.plan.regions[index].rect;
-    this.startRect=new RectPx(r.left,r.top,r.right,r.bottom);
-    this.shape=this.store.plan.regions[index].effect.kind;
+  private resetTouch():void {
+    this.canvasOwnsTouch=false; this.fingers=[]; this.multi=false;
+    this.ghost=undefined; this.mask=undefined; this.startRect=undefined;
+    this.startPlan=undefined; this.startSource=undefined;
+    this.pinchA=-1; this.pinchB=-1;
   }
-  private drag(edge:string,x:number,y:number):void{
-    const r=this.startRect,s=this.store.source?.size;
-    if(!r||!s)return;
-    const dx=Math.round(x/this.scale()/this.zoom),dy=Math.round(y/this.scale()/this.zoom);
-    if(edge==='move'){
-      const left=Math.max(0,Math.min(s.width-r.right+r.left,r.left+dx));
-      const top=Math.max(0,Math.min(s.height-r.bottom+r.top,r.top+dy));
-      this.ghost=new RectPx(left,top,left+r.right-r.left,top+r.bottom-r.top);
-    }else{
-      this.ghost=new RectPx(edge.includes('w')?Math.max(0,Math.min(r.right-1,r.left+dx)):r.left,
-        edge.includes('n')?Math.max(0,Math.min(r.bottom-1,r.top+dy)):r.top,
-        edge.includes('e')?Math.min(s.width,Math.max(r.left+1,r.right+dx)):r.right,
-        edge.includes('s')?Math.min(s.height,Math.max(r.top+1,r.bottom+dy)):r.bottom);
+  private startTouch(point:TouchObject):void {
+    this.startX=point.x; this.startY=point.y; this.startScale=this.scale();
+    this.baseX=this.panX; this.baseY=this.panY;
+    if(this.store.tool===Tool.Mask&&!this.store.originalVisible&&!this.store.busy&&this.store.source) {
+      this.mask=hitMask(this.store.plan.regions,this.selected,(point.x-this.left())/this.startScale,
+        (point.y-this.top())/this.startScale,this.startScale);
+      if(this.mask) {
+        this.selected=this.mask.index;
+        const region=this.store.plan.regions[this.selected];
+        this.shape=region.effect.kind; this.startRect=region.rect;
+        this.startPlan=this.store.plan; this.startSource=this.store.source.path;
+      }
+    }
+    this.canvasOwnsTouch=this.mask!==undefined||this.zoom>1;
+  }
+  private pinch(a:TouchObject,b:TouchObject,begin:boolean):void {
+    const x=(a.x+b.x)/2, y=(a.y+b.y)/2;
+    const distance=Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
+    if(begin) {
+      this.pinchA=a.id; this.pinchB=b.id;
+      this.canvasOwnsTouch=true;
+      this.startX=x; this.startY=y; this.span=distance;
+      this.baseX=this.panX; this.baseY=this.panY; this.baseZoom=this.zoom;
+      return;
+    }
+    this.zoom=Math.max(1,Math.min(5,this.baseZoom*distance/this.span));
+    const ratio=this.zoom/this.baseZoom, cx=this.canvasWidth/2, cy=155;
+    this.panX=this.zoom>1?x-cx-ratio*(this.startX-cx-this.baseX):0;
+    this.panY=this.zoom>1?y-cy-ratio*(this.startY-cy-this.baseY):0;
+  }
+  private drag(point:TouchObject):void {
+    const dx=point.x-this.startX, dy=point.y-this.startY;
+    if(this.mask&&this.startRect) {
+      if(this.ghost||Math.hypot(dx,dy)>=3) {
+        this.ghost=changeMask(this.startRect,this.sourceSize(),this.mask.edge,dx,dy,this.startScale);
+      }
+    } else if(this.canvasOwnsTouch&&this.zoom>1) {
+      this.panX=this.baseX+dx; this.panY=this.baseY+dy;
     }
   }
-  private complete():void{
-    const r=this.ghost;
-    if(r&&this.selected>=0&&this.selected<this.store.plan.regions.length){
-      const p=this.store.plan.clone();p.regions[this.selected].rect=r;this.store.edit(p);
+  private finish(point:TouchObject):void {
+    if(this.multi||!this.mask||!this.startRect||this.store.plan!==this.startPlan||
+      this.store.source?.path!==this.startSource||!this.store.foreground||this.store.busy||this.store.originalVisible||this.store.tool!==Tool.Mask)return;
+    this.drag(point);
+    const r=this.ghost, before=this.startRect;
+    if(r&&(r.left!==before.left||r.top!==before.top||r.right!==before.right||r.bottom!==before.bottom)) {
+      const plan=this.store.plan.clone();
+      plan.regions[this.mask.index].rect=r;
+      this.store.edit(plan);
     }
-    this.ghost=undefined;this.startRect=undefined;
   }
-  private anchor(index:number,edge:string,xAxis:boolean):number{
-    const r=this.rect(index);
-    if(xAxis)return edge.includes('w')?r.left:edge.includes('e')?r.right:(r.right+r.left)/2;
-    return edge.includes('n')?r.top:edge.includes('s')?r.bottom:(r.top+r.bottom)/2;
+  private touch(event:TouchEvent):void {
+    if(event.type===TouchType.Cancel){this.resetTouch();return;}
+    if(event.type===TouchType.Down) {
+      const wasEmpty=this.fingers.length===0;
+      for(const point of event.changedTouches) {
+        if(!this.fingers.includes(point.id))this.fingers.push(point.id);
+      }
+      if(this.fingers.length>=2&&!this.multi) {
+        const a=event.touches.find(p=>p.id===this.fingers[0]);
+        const b=event.touches.find(p=>p.id===this.fingers[1]);
+        this.multi=true; this.ghost=undefined; this.mask=undefined;
+        if(a&&b)this.pinch(a,b,true);
+      } else if(wasEmpty&&this.fingers.length===1&&event.changedTouches.length>0) {
+        this.startTouch(event.changedTouches[0]);
+      }
+      return;
+    }
+    if(event.type===TouchType.Move) {
+      if(this.multi) {
+        const a=event.touches.find(p=>p.id===this.pinchA);
+        const b=event.touches.find(p=>p.id===this.pinchB);
+        if(a&&b&&this.fingers.includes(a.id)&&this.fingers.includes(b.id))this.pinch(a,b,false);
+      } else {
+        const point=event.touches.find(p=>p.id===this.fingers[0]);
+        if(point)this.drag(point);
+      }
+      return;
+    }
+    if(event.type===TouchType.Up) {
+      const point=event.changedTouches.find(p=>p.id===this.fingers[0]);
+      if(point&&this.fingers.length===1)this.finish(point);
+      this.fingers=this.fingers.filter(id=>!event.changedTouches.some(p=>p.id===id));
+      if(this.fingers.length===0)this.resetTouch();
+    }
   }
   private add():void{
     const p=this.store.plan.clone(),s=this.store.source?.size;
@@ -318,19 +400,16 @@ export struct EditorScreen {
     Rect().width((this.rect(i).right-this.rect(i).left)*this.scale()).height((this.rect(i).bottom-this.rect(i).top)*this.scale())
       .fill(Color.Transparent).stroke(i===this.selected?this.palette.warm:Color.White).strokeWidth(2)
       .position({x:this.rect(i).left*this.scale(),y:this.rect(i).top*this.scale()})
-      .onClick(()=>{this.selected=i;this.shape=this.store.plan.regions[i].effect.kind;})
-      .gesture(PanGesture().onActionStart(()=>this.startDrag(i)).onActionUpdate((e:GestureEvent)=>this.drag('move',e.offsetX,e.offsetY)).onActionEnd(()=>this.complete()).onActionCancel(()=>{this.ghost=undefined;}))
     if(this.selected===i){
-      ForEach(['nw','n','ne','w','e','sw','s','se'],(edge:string)=>{
-        Stack(){Circle().width(10).height(10).fill(this.palette.warm)}
-          .width(28).height(28).position({x:this.anchor(i,edge,true)*this.scale()-14,y:this.anchor(i,edge,false)*this.scale()-14})
-          .accessibilityLevel('no').gesture(PanGesture().onActionStart(()=>this.startDrag(i))
-            .onActionUpdate((e:GestureEvent)=>this.drag(edge,e.offsetX,e.offsetY)).onActionEnd(()=>this.complete()).onActionCancel(()=>{this.ghost=undefined;}))
+      ForEach(maskHandles,(edge:string)=>{
+        Circle().width(10).height(10).fill(this.palette.warm)
+          .position({x:edgeAnchor(this.rect(i),edge,true)*this.scale()-5,y:edgeAnchor(this.rect(i),edge,false)*this.scale()-5})
+          .accessibilityLevel('no')
       })
     }
   }
   @Builder canvas(){
-    Stack({alignContent:Alignment.Center}){
+    Stack({alignContent:Alignment.TopStart}){
       Stack({alignContent:Alignment.TopStart}){
         if(this.store.originalVisible?this.store.original:this.store.preview){
           Image(this.store.originalVisible?this.store.original:this.store.preview).width('100%').height('100%').objectFit(ImageFit.Fill)
@@ -339,16 +418,11 @@ export struct EditorScreen {
         if(!this.store.originalVisible&&this.store.tool===Tool.Mask){
           ForEach(this.store.plan.regions,(_r:Region,i:number)=>{this.region(i);},(_r:Region,i:number)=>String(i))
         }
-      }.width((this.store.source?.size.width??1200)*this.scale()).height((this.store.source?.size.height??900)*this.scale())
-        .scale({x:this.zoom,y:this.zoom}).translate({x:this.panX,y:this.panY})
+      }.width(this.sourceSize().width*this.scale()).height(this.sourceSize().height*this.scale())
+        .position({x:this.left(),y:this.top()}).hitTestBehavior(HitTestMode.None)
     }.width('100%').height(310).borderRadius(16).backgroundColor(canvasColor).clip(true)
       .onAreaChange((_old:Area,next:Area)=>{this.canvasWidth=Number(next.width)||340;})
-      .gesture(GestureGroup(GestureMode.Parallel,
-        PinchGesture({fingers:2}).onActionUpdate((e:GestureEvent)=>{this.zoom=Math.max(1,Math.min(5,this.baseZoom*e.scale));})
-          .onActionEnd(()=>{this.baseZoom=this.zoom;}),
-        PanGesture({fingers:2}).onActionUpdate((e:GestureEvent)=>{if(this.zoom>1){this.panX=this.baseX+e.offsetX;this.panY=this.baseY+e.offsetY;}})
-          .onActionEnd(()=>{this.baseX=this.panX;this.baseY=this.panY;})
-      ))
+      .onTouch((event:TouchEvent)=>this.touch(event))
   }
   @Builder maskPanel(){
     Column({space:8}){
@@ -401,7 +475,7 @@ export struct EditorScreen {
             if(event.type===TouchType.Up||event.type===TouchType.Cancel)this.store.originalVisible=false;
           })
           Button(this.store.originalVisible?'退出原图':'切换原图').height(44).onClick(()=>{this.store.originalVisible=!this.store.originalVisible;})
-          Button('适配').height(44).onClick(()=>{this.zoom=1;this.baseZoom=1;this.panX=0;this.panY=0;this.baseX=0;this.baseY=0;})
+          Button('适配').height(44).onClick(()=>{this.resetTouch();this.zoom=1;this.panX=0;this.panY=0;})
         }
         Flex({wrap:FlexWrap.Wrap}){
           ForEach(this.store.pageKey?[Tool.Mask,Tool.Water,Tool.Hidden]:[Tool.Mask,Tool.Water,Tool.Compress,Tool.Format,Tool.Hidden],(tool:Tool)=>{
@@ -427,6 +501,7 @@ export struct EditorScreen {
           Button('使用这份结果').onClick(()=>this.store.go(Screen.Result))
         }
       }.alignItems(HorizontalAlign.Start).width('100%').padding(12)
-    }.layoutWeight(1).width('100%').onDisAppear(()=>{this.store.originalVisible=false;})
+    }.layoutWeight(1).width('100%').enableScrollInteraction(!this.canvasOwnsTouch)
+      .onDisAppear(()=>{this.resetTouch();this.store.originalVisible=false;})
   }
 }

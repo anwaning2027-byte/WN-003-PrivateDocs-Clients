@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+: "${HARMONY_CLT_HOME:?Point HARMONY_CLT_HOME at the verified official 26.0.1 Linux x64 command-line-tools directory}"
+: "${JAVA_HOME:?Set JAVA_HOME to a JDK 21 installation}"
+clt="$(cd "$HARMONY_CLT_HOME" && pwd)"
+export DEVECO_SDK_HOME="$clt/sdk"
+export PATH="$JAVA_HOME/bin:$clt/bin:$clt/node/bin:$clt/hvigor/bin:$clt/ohpm/bin:$PATH"
+if [[ "$(uname -sm)" != "Linux x86_64" || ! -d "$DEVECO_SDK_HOME/default/hms/ets" ]]; then
+  echo "Expected Linux x86_64 and the commercial HarmonyOS SDK component." >&2
+  exit 2
+fi
+for tool in hvigorw ohpm; do
+  case "$(command -v "$tool")" in
+    "$clt"/*) ;;
+    *) echo "$tool is missing from the official tool package" >&2; exit 2 ;;
+  esac
+done
+
+check_disk() {
+  df -h "$root" "$clt"
+  local free_kib
+  free_kib="$(df -Pk "$root" | awk 'END {print $4}')"
+  if (( free_kib < 2 * 1024 * 1024 )); then
+    echo "Insufficient remaining space on the build volume" >&2
+    exit 2
+  fi
+}
+
+cd "$root"
+check_disk
+java_version="$(java -version 2>&1)"
+printf '%s\n' "$java_version"
+if ! grep -Eq 'version "21([."]|$)' <<< "$java_version"; then
+  echo "Expected JDK 21" >&2
+  exit 2
+fi
+node --version
+ohpm --version
+rustc --version
+
+cd "$root/apps/harmonyos"
+version="$(hvigorw -v)"
+printf '%s\n' "$version"
+if ! grep -Eq '(^|[^0-9.])6\.26\.22([^0-9.]|$)' <<< "$version"; then
+  echo "Expected Hvigor 6.26.22 for Command Line Tools 26.0.1.450" >&2
+  exit 2
+fi
+python3 "$root/scripts/sync_design.py" --check --harmony-runtime
+python3 "$root/scripts/build_core.py" ohos
+python3 "$root/scripts/check_core_archives.py" ohos
+check_disk
+ohpm install --all
+hvigorw --mode module -p product=default -p module=entry@default -p buildMode=debug assembleHap --no-daemon
+check_disk
+hap="$PWD/entry/build/default/outputs/default/entry-default-unsigned.hap"
+readelf="$DEVECO_SDK_HOME/default/openharmony/native/llvm/bin/llvm-readelf"
+python3 "$root/scripts/check_harmony_hap.py" "$hap" "$readelf"
+sha256sum "$hap"

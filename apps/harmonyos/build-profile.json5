@@ -4,6 +4,7 @@
     "products": [{
       "name": "default",
       "compatibleSdkVersion": "5.0.2(14)",
+      "targetSdkVersion": "5.0.2(14)",
       "runtimeOS": "HarmonyOS",
       "buildOption": { "strictMode": { "caseSensitiveCheck": true, "useNormalizedOHMUrl": true } }
     }],

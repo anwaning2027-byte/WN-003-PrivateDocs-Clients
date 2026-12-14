@@ -41,14 +41,17 @@ Apple Silicon Mac 若已有相符模拟器，可解包后使用 xcrun simctl ins
 
 当前构建从 AppScope/app.json5 读取候选包名 online.anwaning.privatedocs.native。获准签名时，以华为开发者中心最终注册成功的标识配置 Provision Profile，并核对 HAP 包名与工程一致。首发模块选择 phone；平板适配等云真机验证后决定。详见 [平台标识基线](PLATFORM-IDENTIFIERS.md)。
 
-目标为商业版 HarmonyOS SDK，现有工程声明兼容 5.0.2（API 14）。通过华为 Download Center 获取能够提供 HarmonyOS ArkTS、Native、PDFKit 与 ShareKit 的官方工具和校验值。选择与所用 DevEco/Hvigor 版本匹配的 Command Line Tools，使用已经获准的独立构建主机。已有工具链中确认 SDK 版本和 Java、Node.js、ohpm、Hvigor、Native Sysroot 与 arm64-v8a 配置，然后生成合成资源、构建固定 Rust 目标、运行 HAP 构建：
+候选构建工具为商业版 HarmonyOS SDK 26.0.1 Release，使用官方 Linux x64 Command Line Tools 26.0.1.450、Hvigor 6.26.22 和 JDK 21。项目使用该版本的工程模型，显式保持兼容版本和目标版本为 5.0.2（API 14）。构建需从官方下载中心核对包的大小、SHA-256 和许可，再在获准的 Linux x64 主机准备工具。下载元数据、运行器容量评估及签名条件见 [HarmonyOS NEXT 专项报告](C3-HARMONY-NEXT.md)。 [官方下载页](https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos) · [官方版本配套](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/deveco-studio-new-features-2601/) · [命令行构建文档](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-command-line-building-app/)
+
+在含已固定子模块的干净检出内，使用 Rust 1.96.0 并提前准备 aarch64-unknown-linux-ohos 目标。JDK 与命令行路径由构建机提供：
 
 ~~~sh
-python3 scripts/sync_design.py --harmony-runtime
-python3 scripts/build_core.py ohos
-cd apps/harmonyos
-ohpm install --all
-hvigorw --mode module -p product=default -p module=entry@default -p buildMode=debug assembleHap --no-daemon
+git submodule update --init --recursive
+rustup target add --toolchain 1.96.0 aarch64-unknown-linux-ohos
+export RUSTUP_TOOLCHAIN=1.96.0
+export JAVA_HOME=/path/to/jdk-21
+export HARMONY_CLT_HOME=/path/to/verified/command-line-tools
+bash scripts/c3-harmony.sh
 ~~~
 
-记录 ArkTS/ArkUI 编译、Node-API 与 Rust 库链接、HAP 包生成及签名状态，并分开记录设备安装。仓库自带构建配置，商业 SDK、官方 DevEco/Hvigor 环境和必要授权均由构建主机提供。标准 GitHub 运行器没有预装该商业 SDK。本阶段没有授权把 SDK、开发者账号、签名证书或私钥放入仓库或 Actions。 [华为官方命令行构建指引](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/ide-command-line-building-app/) · [HarmonyOS 5.0.2 SDK 版本说明](https://developer.huawei.com/consumer/en/doc/atomic-releases/atomic-releasenotes-502/)
+脚本仅构建 HarmonyOS。它生成合成资源、核验固定的 Rust AArch64 归档、调用官方 Hvigor 打包，并检查 HAP 的清单、ArkTS 字节码、arm64 原生库及 SHA-256。首次商业版 SDK 构建应保留 ArkTS、CMake 和 Hvigor 日志，确认链接及包路径与工具版本一致。未签名 HAP 供构建验收，云真机测试使用单独批准的调试签名。

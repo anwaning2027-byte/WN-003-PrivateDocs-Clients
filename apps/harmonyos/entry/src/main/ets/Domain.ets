@@ -127,7 +127,8 @@ export class CoreError extends Error {
 export function errorText(code: number): string {
   if (code===3) return '有任务正在运行，请稍后重试。';
   if (code===16||code===17) return '不支持此图片格式，请重新选择静态图片。';
-  if (code===18||code===19) return '图片损坏或方向无法读取，请重新选择。';
+  if (code===18) return '图片无法解码，请重新选择完整图片。';
+  if (code===19) return '无法确认图片方向，请重新选择或先保存为普通图片。';
   if (code===20||code===21) return '不支持此色彩配置，未生成副本。';
   if (code===22||code===35||code===36) return '超过输入、内存或输出上限。未生成合格副本。';
   if (code===26) return '水印含缺字，请修改文字后重试。';

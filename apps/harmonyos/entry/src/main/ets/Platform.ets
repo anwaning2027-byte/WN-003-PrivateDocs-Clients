@@ -9,9 +9,13 @@ import { util } from '@kit.ArkTS';
 import { pdfService } from '@kit.PDFKit';
 import { Caps, CoreError, Encoding, Pending, Plan, Product, Size, Source } from './Domain';
 import { Kernel } from './Kernel';
+import { orientationValue } from './ImportOrientation';
 
 export class Imported {
   constructor(public source: Source,public session:string,public thumbnail:image.PixelMap) {}
+}
+class DecodedPixels {
+  constructor(public alpha:boolean,public size:Size,public premultiplied:boolean,public bytes?:ArrayBuffer) {}
 }
 export class Platform {
   private root: string;
@@ -41,16 +45,25 @@ export class Platform {
     return new picker.DocumentViewPicker(this.context).select(options);
   }
   async fileBytes(uri:string,cap:number):Promise<ArrayBuffer>{
+    try{
+      return await this.readAuthorized(uri,cap);
+    }catch(e){
+      if(e instanceof CoreError)throw e;
+      throw new CoreError(33);
+    }
+  }
+  private async readAuthorized(uri:string,cap:number):Promise<ArrayBuffer>{
     const fd=await fs.open(uri,fs.OpenMode.READ_ONLY);
     try{
       const size=(await fs.stat(fd.fd)).size;
-      if(size<=0||size>cap)throw new CoreError(22);
+      if(size<=0)throw new CoreError(33);
+      if(size>cap)throw new CoreError(22);
       const result=new Uint8Array(size);
       let used=0;
       while(used<size){
         const buffer=new ArrayBuffer(Math.min(65536,size-used));
         const n=await fs.read(fd.fd,buffer);
-        if(n<=0)throw new CoreError(33);
+        if(n<=0||n>buffer.byteLength)throw new CoreError(33);
         result.set(new Uint8Array(buffer,0,n),used);used+=n;
       }
       if(await fs.read(fd.fd,new ArrayBuffer(1))!==0)throw new CoreError(33);
@@ -95,10 +108,12 @@ export class Platform {
       const info=await src.getImageInfo();
       const heic=format==='heic';
       if((await src.getFrameCount())!==1)throw new CoreError(17);
-      const orientation=format==="webp"?1:await this.orientation(src);
       const w=info.size.width,h=info.size.height;
       if(w<=0||h<=0)throw new CoreError(18);
-      if(format==='webp'&&!cap.fits(new Size(w,h))&&this.webpHasExif(data))throw new CoreError(19);
+      const needsResize=!cap.fits(new Size(w,h));
+      if(format==='webp'&&needsResize&&this.webpHasExif(data))throw new CoreError(19);
+      // The encoded path leaves EXIF validation and the oriented size to Rust.
+      const orientation=(heic||(needsResize&&format!=='webp'))?await this.orientation(src):1;
       return new Pending(name,path,orientation>=5?new Size(h,w):new Size(w,h),orientation,heic);
     }finally{await src.release();}
   }
@@ -127,11 +142,9 @@ export class Platform {
   }
   private async orientation(src:image.ImageSource):Promise<number>{
     const options:image.ImagePropertyOptions={index:0,defaultValue:'1'};
-    const raw=await src.getImageProperty(image.PropertyKey.ORIENTATION,options);
-    const allowed=['top-left','top-right','bottom-right','bottom-left','left-top','right-top','right-bottom','left-bottom'];
-    const mapped=/^[1-8]$/.test(raw.trim())?Number(raw):allowed.indexOf(raw.trim().toLowerCase())+1;
-    if(mapped<1||mapped>8)throw new CoreError(19);
-    return mapped;
+    try{
+      return orientationValue(await src.getImageProperty(image.PropertyKey.ORIENTATION,options));
+    }catch(_e){throw new CoreError(19);}
   }
   private async orient(map:image.PixelMap,orientation:number):Promise<void>{
     if(orientation===2||orientation===5||orientation===7)await map.flip(true,false);
@@ -148,49 +161,68 @@ export class Platform {
     let session=adapted?'0':await Kernel.open(data);
     let file=p.path;
     let actualAlpha=false;
-    const src=image.createImageSource(data);
-    try {
-      const options:image.DecodingOptions={desiredSize:p.orientation>=5?
-        {width:desired.height,height:desired.width}:{width:desired.width,height:desired.height},
-        desiredPixelFormat:image.PixelMapFormat.RGBA_8888,editable:true};
-      const map=await src.createPixelMap(options);
-      try{
-        if(adapted){
-          await this.orient(map,p.orientation);
-          let name:colorSpaceManager.ColorSpace;
-          try {name=map.getColorSpace().getColorSpaceName();} catch(_e){throw new CoreError(21);}
-          if(name!==colorSpaceManager.ColorSpace.SRGB){
-            try{
-              await map.applyColorSpace(colorSpaceManager.create(colorSpaceManager.ColorSpace.SRGB));
-              if(map.getColorSpace().getColorSpaceName()!==colorSpaceManager.ColorSpace.SRGB)throw new CoreError(21);
-            }catch(_e){throw new CoreError(21);}
+    try{
+      if(!adapted&&this.inputFormat(data)==='jpeg'){
+        const size=Kernel.size(session);
+        return new Imported(new Source(p.name,file,size,size,false),session,await Kernel.original(session));
+      }
+      const src=image.createImageSource(data);
+      let pixels:DecodedPixels;
+      try{pixels=await this.readPixels(src,p,desired,cap,adapted);}
+      finally{await src.release();}
+      actualAlpha=pixels.alpha;
+      if(pixels.bytes)session=await Kernel.open(pixels.bytes,pixels.size,pixels.premultiplied);
+      if(adapted&&forMulti){
+        const plan=new Plan();plan.encoding=new Encoding('png');
+        const job=Kernel.check(await Kernel.call(18,session,1,0,0,Kernel.encode(JSON.stringify(plan)))).fields[1];
+        try{
+          Kernel.check(await Kernel.call(10,job));
+          const png=await Kernel.read(job);
+          if(png.bytes.byteLength>cap.input)throw new CoreError(22);
+          file=this.temp('png');
+          await this.put(file,png.bytes);
+        }finally{Kernel.release(job);}
+      }
+      const size=Kernel.size(session);
+      return new Imported(new Source(p.name,file,adapted?p.original:size,size,actualAlpha),session,await Kernel.original(session));
+    }catch(e){
+      Kernel.release(session);
+      if(file!==p.path){try{await fs.unlink(file);}catch(_e){}}
+      if(e instanceof CoreError)throw e;
+      throw new CoreError(18);
+    }
+  }
+  private async readPixels(src:image.ImageSource,p:Pending,desired:Size,cap:Caps,adapted:boolean):Promise<DecodedPixels>{
+    const options:image.DecodingOptions={desiredSize:p.orientation>=5?
+      {width:desired.height,height:desired.width}:{width:desired.width,height:desired.height},
+      desiredPixelFormat:image.PixelMapFormat.RGBA_8888,editable:adapted};
+    const map=await src.createPixelMap(options);
+    try{
+      if(adapted){
+        await this.orient(map,p.orientation);
+        try{
+          if(map.getColorSpace().getColorSpaceName()!==colorSpaceManager.ColorSpace.SRGB){
+            await map.applyColorSpace(colorSpaceManager.create(colorSpaceManager.ColorSpace.SRGB));
+            if(map.getColorSpace().getColorSpaceName()!==colorSpaceManager.ColorSpace.SRGB)throw new CoreError(21);
           }
-        }
-        const info=await map.getImageInfo(), size=new Size(info.size.width,info.size.height);
-        if(info.pixelFormat!==image.PixelMapFormat.RGBA_8888)throw new CoreError(17);
-        if(!cap.fits(size)||size.area()*4>cap.raw||map.getPixelBytesNumber()!==size.area()*4)throw new CoreError(22);
-        const pixels=new ArrayBuffer(size.area()*4);
-        await map.readPixelsToBuffer(pixels);
-        const rgba=new Uint8Array(pixels);
-        for(let i=3;i<rgba.length;i+=4){if(rgba[i]!==255){actualAlpha=true;break;}}
-        if(adapted){
-          const alpha=info.alphaType;
-          if(alpha!==image.AlphaType.PREMUL&&alpha!==image.AlphaType.UNPREMUL&&alpha!==image.AlphaType.OPAQUE)throw new CoreError(17);
-          session=await Kernel.open(pixels,size,alpha===image.AlphaType.PREMUL);
-          if(forMulti){const plan=new Plan();plan.encoding=new Encoding('png');
-          const job=Kernel.check(await Kernel.call(18,session,1,0,0,Kernel.encode(JSON.stringify(plan)))).fields[1];
-          try{
-            Kernel.check(await Kernel.call(10,job));
-            const png=await Kernel.read(job);
-            if(png.bytes.byteLength>cap.input)throw new CoreError(22);
-            file=this.temp('png');
-            await this.put(file,png.bytes);
-          }finally{Kernel.release(job);}}
-        }
-      }finally{await map.release();}
-      return new Imported(new Source(p.name,file,p.original,Kernel.size(session),actualAlpha),session,await Kernel.original(session));
-    }catch(e){Kernel.release(session);throw e;}
-    finally{await src.release();}
+        }catch(_e){throw new CoreError(21);}
+      }
+      const info=await map.getImageInfo(),size=new Size(info.size.width,info.size.height);
+      if(info.pixelFormat!==image.PixelMapFormat.RGBA_8888)throw new CoreError(17);
+      if(!cap.fits(size)||size.area()*4>cap.raw||map.getPixelBytesNumber()!==size.area()*4)throw new CoreError(22);
+      const alpha=info.alphaType;
+      if(adapted){
+        if(size.width!==desired.width||size.height!==desired.height)throw new CoreError(19);
+        if(alpha!==image.AlphaType.PREMUL&&alpha!==image.AlphaType.UNPREMUL&&alpha!==image.AlphaType.OPAQUE)throw new CoreError(17);
+      }
+      if(!adapted&&alpha===image.AlphaType.OPAQUE)return new DecodedPixels(false,size,false);
+      const pixels=new ArrayBuffer(size.area()*4);
+      await map.readPixelsToBuffer(pixels);
+      const rgba=new Uint8Array(pixels);
+      let transparent=false;
+      for(let i=3;i<rgba.length;i+=4){if(rgba[i]!==255){transparent=true;break;}}
+      return new DecodedPixels(transparent,size,alpha===image.AlphaType.PREMUL,adapted?pixels:undefined);
+    }finally{await map.release();}
   }
   async outputFolder(name:string):Promise<string>{
     if(name!=='copies'&&name!=='delivery')throw new CoreError(1);

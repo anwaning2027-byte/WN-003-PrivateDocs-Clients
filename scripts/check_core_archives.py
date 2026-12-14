@@ -1,11 +1,16 @@
 """Verify architecture and exported ABI names in locally built Rust archives."""
+import argparse
 import hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SYMBOLS = (b"wnpd_abi_version", b"wnpd_session_open", b"wnpd_job_run", b"wnpd_release")
 
-for platform in ("android", "ohos"):
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("platform", nargs="?", choices=("android", "ohos"))
+args = parser.parse_args()
+
+for platform in ((args.platform,) if args.platform else ("android", "ohos")):
     path = ROOT / "artifacts" / platform / "arm64-v8a" / "libwanning_privatedocs.a"
     with path.open("rb") as archive:
         assert archive.read(8) == b"!<arch>\n", path
