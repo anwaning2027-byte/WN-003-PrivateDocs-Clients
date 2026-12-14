@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "online.anwaning.privatedocs"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
     defaultConfig {
         applicationId = "online.anwaning.privatedocs"
         minSdk = 28
@@ -17,8 +18,8 @@ android {
     }
     buildFeatures { compose = true }
     sourceSets.named("main") { assets.srcDir("../../../shared/runtime") }
-    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
-    ndkVersion = "27.2.12479018"
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.31.5" } }
+    ndkVersion = "29.0.14206865"
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

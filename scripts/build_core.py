@@ -11,13 +11,17 @@ pin="6f1a191e79718b296de23ffb90388ea5913dcf70"
 parser=argparse.ArgumentParser()
 parser.add_argument("platform", choices=["ios","android","ohos"])
 parser.add_argument("--offline-config", type=Path)
+parser.add_argument("--ios-simulator-arch", choices=["all","arm64","x86_64"], default="all")
 args=parser.parse_args()
 git=["git","-c","safe.directory="+core.as_posix(),"-C",str(core)]
 assert subprocess.check_output([*git,"rev-parse","HEAD"]).decode().strip()==pin,"Wrong pinned core"
 assert not subprocess.check_output([*git,"status","--porcelain","--untracked-files=no"]).strip(),"Modified core"
 if args.platform=="ios":
-    items=[("aarch64-apple-ios","iphoneos"),("aarch64-apple-ios-sim","iphonesimulator"),
-           ("x86_64-apple-ios","iphonesimulator")]
+    items=[("aarch64-apple-ios","iphoneos")]
+    if args.ios_simulator_arch in ("all","arm64"):
+        items.append(("aarch64-apple-ios-sim","iphonesimulator"))
+    if args.ios_simulator_arch in ("all","x86_64"):
+        items.append(("x86_64-apple-ios","iphonesimulator"))
 else:
     items=[("aarch64-linux-android" if args.platform=="android" else "aarch64-unknown-linux-ohos","arm64-v8a")]
 build=Path(os.environ.get("CARGO_TARGET_DIR",str(root/".local"/"rust-target"))).resolve()
