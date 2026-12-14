@@ -16,7 +16,7 @@ import java.util.UUID
 internal data class Pending(val name: String, val file: File, val original: Size, val format: SourceFormat)
 
 internal object Imports {
-    private fun folder(context: Context) = File(context.cacheDir, "privatedocs-session").apply { mkdirs() }
+    fun folder(context: Context) = File(context.cacheDir, "privatedocs-session").apply { mkdirs() }
 
     fun clean(context: Context) {
         folder(context).listFiles()?.filter(File::isFile)?.forEach(File::delete)
