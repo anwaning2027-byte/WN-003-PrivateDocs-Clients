@@ -7,6 +7,7 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -96,14 +97,37 @@ class MainActivity:ComponentActivity() {
         if(uri!=null&&value!=null)scope.launch{
             try {
                 withContext(Dispatchers.IO) {
-                    val out=context.contentResolver.openOutputStream(uri,"w") ?: throw java.io.IOException()
-                    out.use{it.write(value.bytes);it.flush()}
+                    val resolver=context.contentResolver
+                    try {
+                        val out=resolver.openOutputStream(uri,"w") ?: throw java.io.IOException()
+                        out.use{it.write(value.bytes);it.flush()}
+                        if(value.format==5){
+                            val input=resolver.openInputStream(uri) ?: throw java.io.IOException()
+                            input.use { stream ->
+                                val buffer=ByteArray(32*1024)
+                                var offset=0
+                                while(offset<value.bytes.size){
+                                    val count=stream.read(buffer,0,minOf(buffer.size,value.bytes.size-offset))
+                                    if(count<=0)throw java.io.IOException()
+                                    for(i in 0 until count)if(buffer[i]!=value.bytes[offset+i])throw java.io.IOException()
+                                    offset+=count
+                                }
+                                if(stream.read()!=-1)throw java.io.IOException()
+                            }
+                        }
+                    } catch (error: Exception) {
+                        // This URI comes only from ACTION_CREATE_DOCUMENT, which creates a new copy.
+                        val removed=runCatching {DocumentsContract.deleteDocument(resolver,uri)}.getOrDefault(false)
+                        val reason=if(error is SecurityException)"保存权限不足。"
+                            else "副本写入或校验失败。"
+                        val status=if(removed)"未成品已清理，可以重试。"
+                            else "所选位置可能留有未成品，请检查后重试。"
+                        throw java.io.IOException(reason+status,error)
+                    }
                 }
                 store.saved=true
-            } catch (error: SecurityException) {
-                store.notice = "保存权限不足。已生成的副本仍可再次保存。"
             } catch (error: java.io.IOException) {
-                store.notice = "保存失败。请检查储存空间或重新选择位置。"
+                store.notice=error.message ?: "保存失败。已生成的副本仍可重试。"
             }
         }
     }

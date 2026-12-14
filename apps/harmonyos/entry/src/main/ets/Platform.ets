@@ -53,6 +53,7 @@ export class Platform {
         if(n<=0)throw new CoreError(33);
         result.set(new Uint8Array(buffer,0,n),used);used+=n;
       }
+      if(await fs.read(fd.fd,new ArrayBuffer(1))!==0)throw new CoreError(33);
       return result.buffer;
     }finally{await fs.close(fd);}
   }
@@ -70,8 +71,13 @@ export class Platform {
   }
   async pick(uri:string,name:string,cap:Caps):Promise<Pending>{
     const path=this.temp('input');
-    await this.put(path,await this.fileBytes(uri,cap.input));
-    return this.inspect(path,name,cap);
+    try{
+      await this.put(path,await this.fileBytes(uri,cap.input));
+      return await this.inspect(path,name,cap);
+    }catch(e){
+      try{await fs.unlink(path);}catch(_e){}
+      throw e;
+    }
   }
   async sample(name:string,cap:Caps):Promise<Pending>{
     if(!['document','employment','rental','chat'].includes(name))throw new CoreError(16);
@@ -154,11 +160,14 @@ export class Platform {
           let name:colorSpaceManager.ColorSpace;
           try {name=map.getColorSpace().getColorSpaceName();} catch(_e){throw new CoreError(21);}
           if(name!==colorSpaceManager.ColorSpace.SRGB){
-            try{await map.applyColorSpace(colorSpaceManager.create(colorSpaceManager.ColorSpace.SRGB));}
-            catch(_e){throw new CoreError(21);}
+            try{
+              await map.applyColorSpace(colorSpaceManager.create(colorSpaceManager.ColorSpace.SRGB));
+              if(map.getColorSpace().getColorSpaceName()!==colorSpaceManager.ColorSpace.SRGB)throw new CoreError(21);
+            }catch(_e){throw new CoreError(21);}
           }
         }
         const info=await map.getImageInfo(), size=new Size(info.size.width,info.size.height);
+        if(info.pixelFormat!==image.PixelMapFormat.RGBA_8888)throw new CoreError(17);
         if(!cap.fits(size)||size.area()*4>cap.raw||map.getPixelBytesNumber()!==size.area()*4)throw new CoreError(22);
         const pixels=new ArrayBuffer(size.area()*4);
         await map.readPixelsToBuffer(pixels);
