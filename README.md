@@ -5,4 +5,4 @@
 - UI-0 设计见 [基线](docs/UI0-BASELINE.md)，UI-1 见 [冻结原型](prototypes/ui1/README.md)和 [SHA-256 清单](docs/UI1-FREEZE.sha256)。
 - 启用公开内核子模块：`git submodule update --init --recursive`。禁止将子模块追踪到上游最新提交。
 - iOS／Android／HarmonyOS NEXT 工程分别位于 apps/。详见 [构建指引](docs/BUILD.md)、[接入契约](docs/INTEGRATION.md)、[测试向量](shared/TEST-VECTORS.md)和 [C1 验收报告](docs/C1-RESULTS.md)。
-- 客户端仓库私有。本仓库未授予客户端源码再分发许可。内核子模块及第三方资源保留自己的许可证。
+- 客户端和 UI-1 原型的第一方源码及文档采用 [MIT 许可证](LICENSE)。内核子模块及第三方依赖、字体、图标和 ICC 资源适用各自的许可声明。
