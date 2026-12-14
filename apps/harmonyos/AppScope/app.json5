@@ -1,6 +1,6 @@
 {
   "app": {
-    "bundleName": "online.anwaning.privatedocs",
+    "bundleName": "online.anwaning.privatedocs.native",
     "vendor": "Wanning",
     "versionCode": 1,
     "versionName": "0.1.0",

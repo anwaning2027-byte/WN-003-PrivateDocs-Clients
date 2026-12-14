@@ -39,6 +39,8 @@ Apple Silicon Mac 若已有相符模拟器，可解包后使用 xcrun simctl ins
 
 ## HarmonyOS NEXT
 
+当前构建从 AppScope/app.json5 读取候选包名 online.anwaning.privatedocs.native。获准签名时，以华为开发者中心最终注册成功的标识配置 Provision Profile，并核对 HAP 包名与工程一致。首发模块选择 phone；平板适配等云真机验证后决定。详见 [平台标识基线](PLATFORM-IDENTIFIERS.md)。
+
 目标为商业版 HarmonyOS SDK，现有工程声明兼容 5.0.2（API 14）。通过华为 Download Center 获取能够提供 HarmonyOS ArkTS、Native、PDFKit 与 ShareKit 的官方工具和校验值。选择与所用 DevEco/Hvigor 版本匹配的 Command Line Tools，使用已经获准的独立构建主机。已有工具链中确认 SDK 版本和 Java、Node.js、ohpm、Hvigor、Native Sysroot 与 arm64-v8a 配置，然后生成合成资源、构建固定 Rust 目标、运行 HAP 构建：
 
 ~~~sh

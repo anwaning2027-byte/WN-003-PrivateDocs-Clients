@@ -1,6 +1,6 @@
 # WN-003-PrivateDocs-Clients
 
-晚宁共创计划 #003 的三个原生客户端候选源码。包标识 online.anwaning.privatedocs。当前内核固定为 7c182411c4e09fca2dc3f287ed9d4b3eb638828f，C ABI 1.0。
+晚宁共创计划 #003 的三个原生客户端候选源码。工程标识见 [平台标识基线](docs/PLATFORM-IDENTIFIERS.md)。当前内核固定为 7c182411c4e09fca2dc3f287ed9d4b3eb638828f，C ABI 1.0。
 
 - UI-0 设计见 [基线](docs/UI0-BASELINE.md)，UI-1 见 [冻结原型](prototypes/ui1/README.md)和 [SHA-256 清单](docs/UI1-FREEZE.sha256)。
 - 启用公开内核子模块：`git submodule update --init --recursive`。禁止将子模块追踪到上游最新提交。
