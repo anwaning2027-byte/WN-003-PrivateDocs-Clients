@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">隐私文档</string>
+    <style name="Theme.PrivacyDocs" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#385670</item>
+    </style>
+</resources>

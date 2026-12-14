@@ -6,3 +6,4 @@
 *.rgb binary
 prototypes/ui1/** -text whitespace=-blank-at-eof,-blank-at-eol
 docs/UI0-BASELINE.md -text whitespace=-blank-at-eof,-blank-at-eol
+shared/runtime/licenses/** -text whitespace=-blank-at-eof,-blank-at-eol

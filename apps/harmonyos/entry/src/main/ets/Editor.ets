@@ -1,0 +1,432 @@
+import { Palette, canvasColor } from './Design';
+import { Encoding, Effect, Mark, Plan, RectPx, Region, Size, Target, Tool, civilDate } from './Domain';
+import { Store } from './Store';
+
+@Component
+export struct NumericField {
+  @Prop label:string='';
+  @Prop @Watch('syncValue') value:number=0;
+  @Prop min:number=0;
+  @Prop max:number=4096;
+  @Prop palette:Palette=new Palette();
+  @State text:string='';
+  commit:(n:number)=>void=(_n:number):void=>{};
+  aboutToAppear():void{this.syncValue();}
+  syncValue():void{this.text=String(this.value);}
+  build(){
+    Row({space:8}){
+      TextInput({text:this.text,placeholder:this.label}).type(InputType.Number).height(48).layoutWeight(1)
+        .onChange((v:string)=>{this.text=v;}).accessibilityText(this.label)
+      Button('应用').height(44).accessibilityText('应用'+this.label)
+        .onClick(()=>{
+          const n=Number(this.text);
+          if(this.text.length&&Number.isInteger(n)&&n>=this.min&&n<=this.max)this.commit(n);
+          else this.syncValue();
+        })
+    }.width('100%')
+  }
+}
+@Component
+export struct HiddenPanel {
+  @Prop palette:Palette=new Palette();
+  build(){
+    Column({space:8}){
+      Text('正式副本始终执行受支持的隐藏信息清理。').fontWeight(FontWeight.Bold).fontColor(this.palette.text)
+      Text('范围包括受支持的位置、设备、拍摄日期、EXIF、XMP、注释、缩略图及未经允许的容器扩展。').fontColor(this.palette.muted)
+      Text('保留格式必要结构和规定色彩配置。可见的文字、号码和二维码需要手动遮挡。').fontColor(this.palette.muted)
+    }.alignItems(HorizontalAlign.Start).width('100%').padding(14).borderRadius(18).backgroundColor(this.palette.surface)
+  }
+}
+@Component
+export struct PlanPanel {
+  @Prop plan:Plan=new Plan();
+  @Prop tool:Tool=Tool.Water;
+  @Prop palette:Palette=new Palette();
+  @Prop source:Size=new Size(1200,900);
+  @Prop edge:number=4096;
+  @Prop alpha:boolean=false;
+  @Prop batch:boolean=false;
+  @State lock:boolean=true;
+  @State more:boolean=false;
+  @State resize:boolean=false;
+  @State custom:boolean=false;
+  @State markText:string='';
+  @State dateText:string='';
+  @State who:string='';
+  @State purpose:string='';
+  commit:(plan:Plan)=>void=(_value:Plan):void=>{};
+  estimate:()=>void=():void=>{};
+
+  private mark(update:(mark:Mark)=>void):void{
+    const p=this.plan.clone(),m=p.watermark??new Mark();
+    update(m);p.watermark=m;this.commit(p);
+  }
+  private format(f:string):void{
+    if(this.plan.encoding.format===f)return;
+    const p=this.plan.clone();p.encoding=new Encoding(f);this.commit(p);
+  }
+  private targetValue(n:number):void{
+    const p=this.plan.clone();p.target=new Target(n,p.target?.allow_resize??false);this.commit(p);
+  }
+  private resizeChoice(mode:number):void{
+    if(mode===2){this.resize=true;return;}
+    const p=this.plan.clone();
+    p.output_size=mode===1?new Size(this.source.width,this.source.height):undefined;
+    if(p.target)p.target.allow_resize=false;
+    this.commit(p);
+  }
+  private geometry(n:number,width:boolean):void{
+    const p=this.plan.clone(),s=p.output_size??new Size(this.source.width,this.source.height);
+    if(width){s.width=n;if(this.lock)s.height=Math.max(1,Math.round(n*this.source.height/this.source.width));}
+    else {s.height=n;if(this.lock)s.width=Math.max(1,Math.round(n*this.source.width/this.source.height));}
+    p.output_size=s;this.commit(p);
+  }
+  @Builder option(label:string,active:boolean,action:()=>void){
+    Button(label,{type:ButtonType.Normal}).height(44).borderRadius(9)
+      .backgroundColor(active?this.palette.selected:this.palette.background)
+      .fontColor(this.palette.text).border({width:1,color:active?this.palette.accent:this.palette.border})
+      .accessibilityDescription(active?'已选中':'').onClick(action)
+  }
+  @Builder formats() {
+    Flex({wrap:FlexWrap.Wrap}){
+      this.option('JPG',this.plan.encoding.format==='jpeg',()=>this.format('jpeg'))
+      this.option('PNG',this.plan.encoding.format==='png',()=>this.format('png'))
+      this.option('WebP',this.plan.encoding.format==='webp',()=>this.format('webp'))
+    }
+  }
+  @Builder quality() {
+    if(this.plan.encoding.format==='jpeg'){
+      NumericField({palette:this.palette,label:this.plan.target?'质量上限':'编码质量',
+        value:this.plan.encoding.quality??85,min:1,max:100,
+        commit:(v:number)=>{const p=this.plan.clone();p.encoding.quality=v;this.commit(p);}})
+    }
+  }
+  @Builder water() {
+    Row(){Text('启用水印').fontColor(this.palette.text).layoutWeight(1)
+      Toggle({type:ToggleType.Switch,isOn:this.plan.watermark!==undefined}).onChange((on:boolean)=>{
+        const p=this.plan.clone();p.watermark=on?new Mark():undefined;this.commit(p);
+      })
+    }
+    if(this.plan.watermark){
+      Row({space:8}){
+        TextInput({placeholder:'自定义文字',text:this.markText||this.plan.watermark.text}).layoutWeight(1).maxLength(48)
+          .onChange((v:string)=>{this.markText=v;}).accessibilityText('水印文字')
+        Button('应用').height(44).onClick(()=>this.mark((m:Mark)=>{m.text=this.markText||m.text;}))
+      }
+      Text('快捷用途').fontColor(this.palette.muted)
+      Flex({wrap:FlexWrap.Wrap}){
+        this.option('租房',false,()=>{this.markText='';this.mark((m:Mark)=>{m.text='仅限租房使用';});})
+        this.option('入职',false,()=>{this.markText='';this.mark((m:Mark)=>{m.text='仅限入职办理';});})
+        this.option('核验',false,()=>{this.markText='';this.mark((m:Mark)=>{m.text='仅限业务核验';});})
+        this.option('自定义模板',this.custom,()=>{this.custom=!this.custom;})
+      }
+      if(this.custom){
+        TextInput({placeholder:'提交对象',text:this.who}).maxLength(16).onChange((v:string)=>{this.who=v;})
+        TextInput({placeholder:'用途',text:this.purpose}).maxLength(18).onChange((v:string)=>{this.purpose=v;})
+        Button('填入模板').enabled(!!this.who.trim()&&!!this.purpose.trim()).onClick(()=>{
+          this.markText='';this.mark((m:Mark)=>{m.text='仅限'+this.who+' '+this.purpose;});this.custom=false;
+        })
+      }
+      Row(){Text('附加日期').fontColor(this.palette.text).layoutWeight(1)
+        Toggle({type:ToggleType.Switch,isOn:this.plan.watermark.date!==undefined})
+          .onChange((on:boolean)=>this.mark((m:Mark)=>{m.date=on?civilDate():undefined;}))
+      }
+      if(this.plan.watermark.date){
+        Row({space:8}){
+          TextInput({placeholder:'YYYY-MM-DD',text:this.dateText||this.plan.watermark.date}).layoutWeight(1).maxLength(10)
+            .onChange((v:string)=>{this.dateText=v;}).accessibilityText('水印日期')
+          Button('应用日期').onClick(()=>{if(/^\d{4}-\d{2}-\d{2}$/.test(this.dateText))this.mark((m:Mark)=>{m.date=this.dateText;});})
+        }
+      }
+      Flex({wrap:FlexWrap.Wrap}){
+        this.option('平铺',this.plan.watermark.placement==='tile',()=>this.mark((m:Mark)=>{m.placement='tile';m.gap_px=42;}))
+        this.option('居中',this.plan.watermark.placement==='center',()=>this.mark((m:Mark)=>{m.placement='center';m.gap_px=undefined;}))
+        this.option('左上角',this.plan.watermark.placement==='corner',()=>this.mark((m:Mark)=>{m.placement='corner';m.gap_px=undefined;}))
+      }
+      NumericField({palette:this.palette,label:'不透明度 %',value:Math.round(this.plan.watermark.opacity*100/255),min:1,max:100,
+        commit:(v:number)=>this.mark((m:Mark)=>{m.opacity=Math.round(v*255/100);})})
+      this.option(this.more?'收起更多样式':'更多样式',this.more,()=>{this.more=!this.more;})
+      if(this.more){
+        NumericField({palette:this.palette,label:'字号',value:this.plan.watermark.size_px,min:8,max:96,commit:(v:number)=>this.mark((m:Mark)=>{m.size_px=v;})})
+        Flex({wrap:FlexWrap.Wrap}){
+          this.option('蓝灰',this.plan.watermark.color[0]===56,()=>this.mark((m:Mark)=>{m.color=[56,86,112];}))
+          this.option('暖棕',this.plan.watermark.color[0]===148,()=>this.mark((m:Mark)=>{m.color=[148,97,46];}))
+          this.option('白色',this.plan.watermark.color[0]===255,()=>this.mark((m:Mark)=>{m.color=[255,255,255];}))
+          this.option('常规',this.plan.watermark.style==='regular',()=>this.mark((m:Mark)=>{m.style='regular';}))
+          this.option('加重',this.plan.watermark.style==='emphasis',()=>this.mark((m:Mark)=>{m.style='emphasis';}))
+        }
+        Text('旋转角度 '+this.plan.watermark.angle_degrees+'°').fontColor(this.palette.muted)
+        Slider({value:this.plan.watermark.angle_degrees,min:-90,max:90,step:1})
+          .onChange((v:number,mode:SliderChangeMode)=>{if(mode===SliderChangeMode.End||mode===SliderChangeMode.Click)this.mark((m:Mark)=>{m.angle_degrees=Math.round(v);});})
+        if(this.plan.watermark.placement==='tile'){
+          NumericField({palette:this.palette,label:'平铺间距',value:this.plan.watermark.gap_px??42,min:8,max:512,
+            commit:(v:number)=>this.mark((m:Mark)=>{m.gap_px=v;})})
+        }
+      }
+    }
+  }
+  @Builder compress() {
+    Row(){Text('启用体积限制').fontColor(this.palette.text).layoutWeight(1)
+      Toggle({type:ToggleType.Switch,isOn:this.plan.target!==undefined}).onChange((on:boolean)=>{
+        const p=this.plan.clone();p.target=on?new Target():undefined;this.commit(p);
+      })
+    }
+    if(this.plan.target){
+      NumericField({palette:this.palette,label:'目标大小 KB',value:this.plan.target.max_kb,min:1,max:24000,commit:(v:number)=>this.targetValue(v)})
+      Flex({wrap:FlexWrap.Wrap}){
+        this.option('100 KB',this.plan.target.max_kb===100,()=>this.targetValue(100))
+        this.option('200 KB',this.plan.target.max_kb===200,()=>this.targetValue(200))
+        this.option('500 KB',this.plan.target.max_kb===500,()=>this.targetValue(500))
+        this.option('1 MB',this.plan.target.max_kb===1000,()=>this.targetValue(1000))
+      }
+      Text('最终文件不得超过目标大小。1 KB = 1000 字节。').fontColor(this.palette.muted)
+    }
+    Flex({wrap:FlexWrap.Wrap}){
+      this.option('保持尺寸',!this.plan.output_size&&!this.plan.target?.allow_resize,()=>this.resizeChoice(0))
+      this.option('指定宽高',!!this.plan.output_size,()=>this.resizeChoice(1))
+      this.option('允许等比缩小',!!this.plan.target?.allow_resize,()=>this.resizeChoice(2))
+    }
+    if(this.resize){
+      Text('允许为目标体积等比缩小？先尝试保持源尺寸，原图不变。').fontColor(this.palette.text)
+      Flex({wrap:FlexWrap.Wrap}){
+        this.option('确认允许缩小',false,()=>{
+          const p=this.plan.clone();p.output_size=undefined;p.target=new Target(p.target?.max_kb??200,true);this.resize=false;this.commit(p);
+        })
+        this.option('取消',false,()=>{this.resize=false;})
+      }
+    }
+    if(this.plan.output_size){
+      Row(){Text('锁定比例').fontColor(this.palette.text).layoutWeight(1)
+        Toggle({type:ToggleType.Switch,isOn:this.lock}).onChange((v:boolean)=>{this.lock=v;})
+      }
+      NumericField({palette:this.palette,label:'宽度',value:this.plan.output_size.width,min:1,max:this.edge,commit:(v:number)=>this.geometry(v,true)})
+      NumericField({palette:this.palette,label:'高度',value:this.plan.output_size.height,min:1,max:this.edge,commit:(v:number)=>this.geometry(v,false)})
+      Text(this.batch?'不同来源比例不匹配时提示调整。':'变更宽高比后，导出需要再次确认。').fontColor(this.palette.muted)
+    }
+    this.formats()
+    this.quality()
+    if(!this.batch){Button('试算').onClick(()=>this.estimate())}
+  }
+  @Builder formatPanel(){
+    this.formats()
+    this.quality()
+    if(this.plan.encoding.format==='jpeg'&&this.alpha){
+      Text('透明区域底色')
+      Flex({wrap:FlexWrap.Wrap}){
+        this.option('白色',this.plan.encoding.matte?.[0]===255,()=>{
+          const p=this.plan.clone();p.encoding.matte=[255,255,255];this.commit(p);
+        })
+        this.option('深灰',this.plan.encoding.matte?.[0]===38,()=>{
+          const p=this.plan.clone();p.encoding.matte=[38,55,71];this.commit(p);
+        })
+      }
+    }
+    if(this.plan.encoding.format==='png'){
+      Text('无损压缩档位')
+      Flex({wrap:FlexWrap.Wrap}){
+        this.option('速度优先',this.plan.encoding.effort==='fast',()=>this.effort('fast'))
+        this.option('均衡',this.plan.encoding.effort==='balanced',()=>this.effort('balanced'))
+        this.option('压缩优先',this.plan.encoding.effort==='best',()=>this.effort('best'))
+      }
+    }
+    if(this.plan.encoding.format==='webp'){Text('WebP 仅无损输出，保留透明区域。').fontColor(this.palette.muted)}
+  }
+  private effort(value:string):void{const p=this.plan.clone();p.encoding.effort=value;this.commit(p);}
+  build(){
+    Column({space:7}){
+      if(this.tool===Tool.Water){this.water()}
+      else if(this.tool===Tool.Compress){this.compress()}
+      else if(this.tool===Tool.Format){this.formatPanel()}
+      else if(this.tool===Tool.Hidden){HiddenPanel({palette:this.palette})}
+    }.width('100%').padding(13).alignItems(HorizontalAlign.Start).borderRadius(18).backgroundColor(this.palette.surface)
+  }
+}
+
+@Component
+export struct EditorScreen {
+  @ObjectLink store:Store;
+  @Prop palette:Palette=new Palette();
+  @State selected:number=-1;
+  @State shape:string='solid';
+  @State collapsed:boolean=false;
+  @State zoom:number=1;
+  @State baseZoom:number=1;
+  @State panX:number=0;
+  @State panY:number=0;
+  @State baseX:number=0;
+  @State baseY:number=0;
+  @State canvasWidth:number=340;
+  @State ghost?:RectPx;
+  private startRect?:RectPx;
+  private scale():number{
+    const s=this.store.source?.size??new Size(1200,900);
+    return Math.min(this.canvasWidth/s.width,300/s.height);
+  }
+  private rect(index:number):RectPx{
+    return index===this.selected&&this.ghost?this.ghost:(this.store.plan.regions[index]?.rect??new RectPx(0,0,1,1));
+  }
+  private startDrag(index:number):void{
+    this.selected=index;
+    const r=this.store.plan.regions[index].rect;
+    this.startRect=new RectPx(r.left,r.top,r.right,r.bottom);
+    this.shape=this.store.plan.regions[index].effect.kind;
+  }
+  private drag(edge:string,x:number,y:number):void{
+    const r=this.startRect,s=this.store.source?.size;
+    if(!r||!s)return;
+    const dx=Math.round(x/this.scale()/this.zoom),dy=Math.round(y/this.scale()/this.zoom);
+    if(edge==='move'){
+      const left=Math.max(0,Math.min(s.width-r.right+r.left,r.left+dx));
+      const top=Math.max(0,Math.min(s.height-r.bottom+r.top,r.top+dy));
+      this.ghost=new RectPx(left,top,left+r.right-r.left,top+r.bottom-r.top);
+    }else{
+      this.ghost=new RectPx(edge.includes('w')?Math.max(0,Math.min(r.right-1,r.left+dx)):r.left,
+        edge.includes('n')?Math.max(0,Math.min(r.bottom-1,r.top+dy)):r.top,
+        edge.includes('e')?Math.min(s.width,Math.max(r.left+1,r.right+dx)):r.right,
+        edge.includes('s')?Math.min(s.height,Math.max(r.top+1,r.bottom+dy)):r.bottom);
+    }
+  }
+  private complete():void{
+    const r=this.ghost;
+    if(r&&this.selected>=0&&this.selected<this.store.plan.regions.length){
+      const p=this.store.plan.clone();p.regions[this.selected].rect=r;this.store.edit(p);
+    }
+    this.ghost=undefined;this.startRect=undefined;
+  }
+  private anchor(index:number,edge:string,xAxis:boolean):number{
+    const r=this.rect(index);
+    if(xAxis)return edge.includes('w')?r.left:edge.includes('e')?r.right:(r.right+r.left)/2;
+    return edge.includes('n')?r.top:edge.includes('s')?r.bottom:(r.top+r.bottom)/2;
+  }
+  private add():void{
+    const p=this.store.plan.clone(),s=this.store.source?.size;
+    if(!s||p.regions.length>=32)return;
+    const l=Math.floor(s.width/4),t=Math.floor(s.height/3);
+    p.regions.push(new Region(new RectPx(l,t,Math.max(l+1,Math.floor(s.width*3/4)),Math.max(t+1,Math.floor(s.height*2/3))),new Effect(this.shape)));
+    this.selected=p.regions.length-1;this.store.edit(p);
+  }
+  private exact(index:number,field:number,value:number):void{
+    const p=this.store.plan.clone(),r=p.regions[index].rect,s=this.store.source?.size;
+    if(!s)return;
+    if(field===0){const w=r.right-r.left;r.left=Math.min(value,s.width-w);r.right=r.left+w;}
+    if(field===1){const h=r.bottom-r.top;r.top=Math.min(value,s.height-h);r.bottom=r.top+h;}
+    if(field===2)r.right=r.left+Math.min(value,s.width-r.left);
+    if(field===3)r.bottom=r.top+Math.min(value,s.height-r.top);
+    this.store.edit(p);
+  }
+  @Builder region(i:number){
+    Rect().width((this.rect(i).right-this.rect(i).left)*this.scale()).height((this.rect(i).bottom-this.rect(i).top)*this.scale())
+      .fill(Color.Transparent).stroke(i===this.selected?this.palette.warm:Color.White).strokeWidth(2)
+      .position({x:this.rect(i).left*this.scale(),y:this.rect(i).top*this.scale()})
+      .onClick(()=>{this.selected=i;this.shape=this.store.plan.regions[i].effect.kind;})
+      .gesture(PanGesture().onActionStart(()=>this.startDrag(i)).onActionUpdate((e:GestureEvent)=>this.drag('move',e.offsetX,e.offsetY)).onActionEnd(()=>this.complete()).onActionCancel(()=>{this.ghost=undefined;}))
+    if(this.selected===i){
+      ForEach(['nw','n','ne','w','e','sw','s','se'],(edge:string)=>{
+        Stack(){Circle().width(10).height(10).fill(this.palette.warm)}
+          .width(28).height(28).position({x:this.anchor(i,edge,true)*this.scale()-14,y:this.anchor(i,edge,false)*this.scale()-14})
+          .accessibilityLevel('no').gesture(PanGesture().onActionStart(()=>this.startDrag(i))
+            .onActionUpdate((e:GestureEvent)=>this.drag(edge,e.offsetX,e.offsetY)).onActionEnd(()=>this.complete()).onActionCancel(()=>{this.ghost=undefined;}))
+      })
+    }
+  }
+  @Builder canvas(){
+    Stack({alignContent:Alignment.Center}){
+      Stack({alignContent:Alignment.TopStart}){
+        if(this.store.originalVisible?this.store.original:this.store.preview){
+          Image(this.store.originalVisible?this.store.original:this.store.preview).width('100%').height('100%').objectFit(ImageFit.Fill)
+            .accessibilityText(this.store.originalVisible?'原图':'内核处理预览')
+        }
+        if(!this.store.originalVisible&&this.store.tool===Tool.Mask){
+          ForEach(this.store.plan.regions,(_r:Region,i:number)=>{this.region(i);},(_r:Region,i:number)=>String(i))
+        }
+      }.width((this.store.source?.size.width??1200)*this.scale()).height((this.store.source?.size.height??900)*this.scale())
+        .scale({x:this.zoom,y:this.zoom}).translate({x:this.panX,y:this.panY})
+    }.width('100%').height(310).borderRadius(16).backgroundColor(canvasColor).clip(true)
+      .onAreaChange((_old:Area,next:Area)=>{this.canvasWidth=Number(next.width)||340;})
+      .gesture(GestureGroup(GestureMode.Parallel,
+        PinchGesture({fingers:2}).onActionUpdate((e:GestureEvent)=>{this.zoom=Math.max(1,Math.min(5,this.baseZoom*e.scale));})
+          .onActionEnd(()=>{this.baseZoom=this.zoom;}),
+        PanGesture({fingers:2}).onActionUpdate((e:GestureEvent)=>{if(this.zoom>1){this.panX=this.baseX+e.offsetX;this.panY=this.baseY+e.offsetY;}})
+          .onActionEnd(()=>{this.baseX=this.panX;this.baseY=this.panY;})
+      ))
+  }
+  @Builder maskPanel(){
+    Column({space:8}){
+      Flex({wrap:FlexWrap.Wrap}){
+        ForEach(['solid','mosaic','blur'],(kind:string)=>{
+          Button(kind==='solid'?'不透明色块':kind==='mosaic'?'马赛克':'模糊').height(44)
+            .backgroundColor(this.shape===kind?this.palette.selected:this.palette.background).fontColor(this.palette.text)
+            .accessibilityDescription(this.shape===kind?'已选中':'').onClick(()=>{
+              this.shape=kind;
+              if(this.selected>=0&&this.selected<this.store.plan.regions.length){
+                const p=this.store.plan.clone();p.regions[this.selected].effect=new Effect(kind);this.store.edit(p);
+              }
+            })
+        })
+      }
+      if(this.shape!=='solid')Text('马赛克和模糊仅能弱化视觉信息，不建议用于必须移除的敏感文字、证件号码及二维码。').fontColor(this.palette.warm)
+      Flex({wrap:FlexWrap.Wrap}){
+        Button('添加遮挡').height(44).enabled(this.store.plan.regions.length<32&&!this.store.busy).onClick(()=>this.add())
+        Button('删除选区').height(44).enabled(this.selected>=0&&this.selected<this.store.plan.regions.length&&!this.store.busy).onClick(()=>{
+          const p=this.store.plan.clone();p.regions.splice(this.selected,1);this.selected=-1;this.store.edit(p);
+        })
+      }
+      Text(this.store.plan.regions.length+' / 32 个选区').fontColor(this.palette.muted)
+      Flex({wrap:FlexWrap.Wrap}){
+        ForEach(this.store.plan.regions,(_r:Region,i:number)=>{
+          Button('选区 '+(i+1)).height(44).backgroundColor(this.selected===i?this.palette.selected:this.palette.background)
+            .fontColor(this.palette.text).accessibilityDescription(this.selected===i?'已选中':'').onClick(()=>{this.selected=i;this.shape=this.store.plan.regions[i].effect.kind;})
+        },(_r:Region,i:number)=>String(i))
+      }
+      if(this.selected>=0&&this.selected<this.store.plan.regions.length){
+        Text('精确调整选区位置与尺寸').fontColor(this.palette.text)
+        NumericField({palette:this.palette,label:'左侧',value:this.rect(this.selected).left,max:this.store.source?.size.width??4096,commit:(v:number)=>this.exact(this.selected,0,v)})
+        NumericField({palette:this.palette,label:'顶部',value:this.rect(this.selected).top,max:this.store.source?.size.height??4096,commit:(v:number)=>this.exact(this.selected,1,v)})
+        NumericField({palette:this.palette,label:'宽度',value:this.rect(this.selected).right-this.rect(this.selected).left,min:1,max:this.store.source?.size.width??4096,commit:(v:number)=>this.exact(this.selected,2,v)})
+        NumericField({palette:this.palette,label:'高度',value:this.rect(this.selected).bottom-this.rect(this.selected).top,min:1,max:this.store.source?.size.height??4096,commit:(v:number)=>this.exact(this.selected,3,v)})
+      }
+    }.alignItems(HorizontalAlign.Start).padding(14).borderRadius(18).backgroundColor(this.palette.surface).width('100%')
+  }
+  build(){
+    Scroll(){
+      Column({space:9}){
+        if(this.store.source){
+          Text((this.store.source.original.label()===this.store.source.size.label()?'':'来源 '+this.store.source.original.label()+' · ')+'处理 '+this.store.source.size.label())
+            .fontColor(this.palette.muted)
+        }
+        this.canvas()
+        Flex({wrap:FlexWrap.Wrap}){
+          Button('按住看原图').height(44).onTouch((event:TouchEvent)=>{
+            if(event.type===TouchType.Down)this.store.originalVisible=true;
+            if(event.type===TouchType.Up||event.type===TouchType.Cancel)this.store.originalVisible=false;
+          })
+          Button(this.store.originalVisible?'退出原图':'切换原图').height(44).onClick(()=>{this.store.originalVisible=!this.store.originalVisible;})
+          Button('适配').height(44).onClick(()=>{this.zoom=1;this.baseZoom=1;this.panX=0;this.panY=0;this.baseX=0;this.baseY=0;})
+        }
+        Flex({wrap:FlexWrap.Wrap}){
+          ForEach(this.store.pageKey?[Tool.Mask,Tool.Water,Tool.Hidden]:[Tool.Mask,Tool.Water,Tool.Compress,Tool.Format,Tool.Hidden],(tool:Tool)=>{
+            Button(tool+(tool===Tool.Mask&&this.store.plan.regions.length>0||tool===Tool.Water&&this.store.plan.watermark||tool===Tool.Compress&&this.store.plan.target?' ·':''))
+              .height(48).backgroundColor(this.store.tool===tool?this.palette.selected:this.palette.surface)
+              .fontColor(this.palette.text).accessibilityDescription(this.store.tool===tool?'已选中':'').onClick(()=>{
+                this.store.originalVisible=false;this.store.tool=tool;
+              })
+          })
+        }
+        Button(this.collapsed?'展开工具托盘':'收起工具托盘').height(44).onClick(()=>{this.collapsed=!this.collapsed;})
+        if(!this.collapsed){
+          if(this.store.tool===Tool.Mask){this.maskPanel()}
+          else{PlanPanel({plan:this.store.plan,tool:this.store.tool,palette:this.palette,source:this.store.source?.size??new Size(1200,900),
+            edge:this.store.cap?.edge??4096,alpha:this.store.source?.alpha??false,commit:(p:Plan)=>{this.store.edit(p);},estimate:()=>{this.store.exportImage(true);}})}
+        }
+        if(this.store.before&&this.store.after&&this.store.result){
+          Text('经内核真实编码与校验 · '+this.store.result.size.label())
+          Row({space:6}){
+            Column(){Image(this.store.before).height(120).objectFit(ImageFit.Contain);Text('处理前')}.layoutWeight(1)
+            Column(){Image(this.store.after).height(120).objectFit(ImageFit.Contain);Text('编码结果')}.layoutWeight(1)
+          }
+          Button('使用这份结果').onClick(()=>this.store.go(Screen.Result))
+        }
+      }.alignItems(HorizontalAlign.Start).width('100%').padding(12)
+    }.layoutWeight(1).width('100%').onDisAppear(()=>{this.store.originalVisible=false;})
+  }
+}

@@ -1,0 +1,391 @@
+import { common, Want } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
+import { Palette, light, darkPalette, scenarios, Scenario } from '../Design';
+import { EditorScreen, HiddenPanel, PlanPanel } from '../Editor';
+import { Store } from '../Store';
+import { Platform } from '../Platform';
+import { BatchLine, Page, Paper, Pick, Plan, Screen, Source, Pending, Tool, bytesLabel, errorText } from '../Domain';
+
+@Entry
+@Component
+struct Index {
+  @State model: Store = new Store();
+  @StorageLink('foreground') @Watch('visibility') foreground: boolean=true;
+  @StorageLink('darkMode') dark: boolean=false;
+  @State prompt: string='';
+  @State licenseText: string='';
+  @State batchTool: Tool=Tool.Water;
+  @State preview?:image.PixelMap;
+  @State full:boolean=false;
+  private palette():Palette {return this.dark?darkPalette():light;}
+  aboutToAppear():void{
+    const context=this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.model.start(new Platform(context));
+  }
+  private visibility():void{this.model.setForeground(this.foreground);}
+  onBackPress():boolean{
+    if(this.prompt||this.full){this.prompt='';this.full=false;return true;}
+    if(this.model.screen===Screen.Home)return false;
+    this.back();return true;
+  }
+  private back():void{
+    if(this.model.busy){
+      if(this.model.screen===Screen.Queue)this.prompt='cancel';
+      else this.model.cancel();
+      return;
+    }
+    if(this.model.screen===Screen.Editor){const page=!!this.model.pageKey;this.model.releaseEditor();this.model.go(page?Screen.Pdf:Screen.Home);}
+    else if(this.model.screen===Screen.Result)this.model.go(this.model.origin);
+    else if(this.model.screen===Screen.Queue)this.model.go(Screen.Batch);
+    else this.model.go(Screen.Home);
+  }
+  private select(mode:Pick,scenario?:Scenario):void{this.model.mode=mode;this.model.scenario=scenario;this.prompt='picker';}
+  private title():string{
+    switch(this.model.screen){
+      case Screen.Home:return '晚宁共创计划';
+      case Screen.Editor:return '图片工作台';
+      case Screen.Pdf:return '图片转 PDF';
+      case Screen.Batch:return '批量处理';
+      case Screen.Queue:return '任务队列';
+      case Screen.About:return '关于';
+      case Screen.Privacy:return '隐私承诺';
+      default:return '结果';
+    }
+  }
+  private async licenses():Promise<void>{
+    const p=this.model.platform;if(!p)return;
+    try{this.licenseText=await p.license();this.prompt='licenses';}
+    catch(_e){this.model.notice='无法打开离线许可证。';}
+  }
+  private async feedback():Promise<void>{
+    this.prompt='';
+    const context=this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const want:Want={action:'ohos.want.action.viewData',uri:'https://anwaning.online/projects/privatedocs',entities:['entity.system.browsable']};
+    try{await context.startAbility(want);}catch(_e){this.model.notice='没有可用的系统浏览器。';}
+  }
+  @Builder action(label:string,op:()=>void,primary:boolean=false,enabled:boolean=true){
+    Button(label,{type:ButtonType.Normal}).height(44).borderRadius(10)
+      .backgroundColor(primary?this.palette().accent:this.palette().surface)
+      .fontColor(primary?Color.White:this.palette().text).border({width:1,color:this.palette().border})
+      .enabled(enabled).onClick(op)
+  }
+  @Builder pill(label:string,selected:boolean,op:()=>void){
+    Button(label,{type:ButtonType.Normal}).height(44).borderRadius(9)
+      .backgroundColor(selected?this.palette().selected:this.palette().surface)
+      .fontColor(this.palette().text).accessibilityDescription(selected?'已选中':'').onClick(op)
+  }
+  @Builder header(){
+    Row({space:4}){
+      if(this.model.screen===Screen.Home){
+        Image($rawfile('runtime/samples/brand.png')).width(36).height(36).accessibilityLevel('no')
+      }else{
+        Button('‹').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .accessibilityText('返回').onClick(()=>this.back())
+      }
+      Text(this.title()).fontWeight(FontWeight.Bold).fontColor(this.palette().text).layoutWeight(1)
+      if(this.model.screen===Screen.Home){this.action('关于',()=>this.model.go(Screen.About))}
+      if(this.model.screen===Screen.Editor){
+        Button('↶').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .accessibilityText('撤销').enabled(this.model.canUndo&&!this.model.busy).onClick(()=>this.model.step(true))
+        Button('↷').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .accessibilityText('重做').enabled(this.model.canRedo&&!this.model.busy).onClick(()=>this.model.step(false))
+        this.action(this.model.pageKey?'完成本页':'导出',()=>{
+          if(this.model.pageKey)this.model.donePage();else this.model.exportImage(false);
+        },true,!this.model.busy)
+      }
+    }.width('100%').padding({left:12,right:12}).constraintSize({minHeight:56}).backgroundColor(this.palette().surface)
+  }
+  @Builder tile(label:string,detail:string,key:string,op:()=>void){
+    Column({space:6}){
+      Image($rawfile('runtime/icons/'+key+'.png')).width(34).height(34).padding(5)
+        .borderRadius(9).backgroundColor(this.palette().accent).accessibilityLevel('no')
+      Text(label).fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+      Text(detail).fontColor(this.palette().muted)
+    }.alignItems(HorizontalAlign.Start).layoutWeight(1).constraintSize({minHeight:90}).padding(13)
+      .borderRadius(18).backgroundColor(this.palette().surface).border({width:1,color:this.palette().border})
+      .onClick(op).accessibilityDescription(label)
+  }
+  @Builder home(){
+    Text('隐私文档').fontSize(38).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    this.action('离线处理 · 无广告 · 无需账号',()=>this.model.go(Screen.Privacy))
+    Row({space:8}){
+      Column({space:7}){
+        Image($rawfile('runtime/icons/image.png')).width(38).height(38).padding(6).borderRadius(9).backgroundColor('#486881').accessibilityLevel('no')
+        Text('选择图片').fontSize(25).fontWeight(FontWeight.Bold).fontColor(Color.White)
+        Text('遮挡、水印、压缩、清除隐藏信息').fontColor(Color.White)
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      Image($rawfile('runtime/samples/document.png')).width('39%').aspectRatio(4/3)
+        .objectFit(ImageFit.Contain).borderRadius(11).rotate({angle:4}).accessibilityLevel('no')
+    }.width('100%').constraintSize({minHeight:148}).padding(16).borderRadius(23).backgroundColor(this.palette().accent)
+      .onClick(()=>this.select(Pick.Single)).accessibilityDescription('选择图片')
+    Row({space:10}){
+      this.tile('图片转 PDF','多图合并与排序','pdf',()=>this.model.newPdf())
+      this.tile('批量处理','多张图片统一处理','batch',()=>{
+        this.model.batchSources=[];this.model.batchPlan=new Plan();this.model.go(Screen.Batch);this.select(Pick.Batch);
+      })
+    }.width('100%')
+    Text('场景预设').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    Row({space:10}){this.preset(scenarios[0],'pdf');this.preset(scenarios[1],'person')}.width('100%')
+    Row({space:10}){this.preset(scenarios[2],'key');this.preset(scenarios[3],'mask')}.width('100%')
+    Row({space:9}){
+      Image($rawfile('runtime/samples/document.png')).width(56).height(48).objectFit(ImageFit.Contain).accessibilityLevel('no')
+      Column(){Text('试试示例图片').fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+        Text('使用虚构资料体验功能').fontColor(this.palette().muted)}.alignItems(HorizontalAlign.Start)
+    }.width('100%').padding(10).borderRadius(14).backgroundColor(this.palette().surface).onClick(()=>this.model.sample())
+      .accessibilityDescription('试试示例图片')
+  }
+  @Builder preset(s:Scenario,icon:string){this.tile(s.name,s.description,icon,()=>this.select(Pick.Single,s));}
+  @Builder pageCell(i:number){
+    Column({space:5}){
+      Stack(){
+        if(this.model.pages[i].thumb){
+          Image(this.model.pages[i].thumb).width('100%').height('100%').objectFit(ImageFit.Contain)
+            .padding(this.model.paper.margin_points===0?0:7)
+        }
+      }.width('100%').aspectRatio(this.model.paper.ratio()).backgroundColor(Color.White)
+      Text('第 '+(i+1)+' 页 · '+this.model.pages[i].source.name).fontColor(this.palette().text)
+      Text('☰ 拖动排序').height(44).fontColor(this.palette().muted)
+        .gesture(PanGesture().onActionEnd((e:GestureEvent)=>{
+          const step=(Math.abs(e.offsetY)>65?(e.offsetY>0?2:-2):0)+(Math.abs(e.offsetX)>28?(e.offsetX>0?1:-1):0);
+          this.model.movePage(i,Math.max(0,Math.min(this.model.pages.length-1,i+step)));
+        }))
+      Flex({wrap:FlexWrap.Wrap}){
+        this.action('前移',()=>this.model.movePage(i,i-1),false,i>0)
+        this.action('后移',()=>this.model.movePage(i,i+1),false,i+1<this.model.pages.length)
+        this.action('预览',()=>{this.preview=this.model.pages[i].thumb;this.prompt='preview';})
+        this.action('编辑',()=>this.model.editPage(this.model.pages[i]),false,!this.model.busy)
+        this.action('删除',()=>this.model.dropPage(i),false,!this.model.busy)
+      }
+    }.padding(9).borderRadius(14).backgroundColor(this.palette().surface).layoutWeight(1)
+      .border({width:1,color:this.palette().border})
+  }
+  private rows():number[]{
+    const a:number[]=[];
+    for(let i=0;i<this.model.pages.length;i+=2)a.push(i);
+    return a;
+  }
+  @Builder pdf(){
+    Text('图片转 PDF').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    Text('每张图一页，等比居中，不裁切。').fontColor(this.palette().muted)
+    this.action('添加图片',()=>this.select(Pick.Pdf),false,!this.model.busy)
+    if(!this.model.pages.length){Text('还没有选择图片。').fontColor(this.palette().muted)}
+    ForEach(this.rows(),(index:number)=>{
+      Row({space:8}){
+        this.pageCell(index)
+        if(index+1<this.model.pages.length){this.pageCell(index+1)}else{Blank().layoutWeight(1)}
+      }.width('100%')
+    },(index:number)=>String(index)+':'+this.model.pages[index].source.path)
+    if(this.model.removed){this.action('撤销删除',()=>this.model.undoDrop())}
+    Column({space:7}){
+      Text('页面布局').fontColor(this.palette().text).fontWeight(FontWeight.Bold)
+      Flex({wrap:FlexWrap.Wrap}){
+        this.pill('A4',this.model.paper.paper==='a4',()=>{this.model.paper=new Paper('a4',this.model.paper.orientation,this.model.paper.margin_points);})
+        this.pill('Letter',this.model.paper.paper==='letter',()=>{this.model.paper=new Paper('letter',this.model.paper.orientation,this.model.paper.margin_points);})
+        this.pill('纵向',this.model.paper.orientation==='portrait',()=>{this.model.paper=new Paper(this.model.paper.paper,'portrait',this.model.paper.margin_points);})
+        this.pill('横向',this.model.paper.orientation==='landscape',()=>{this.model.paper=new Paper(this.model.paper.paper,'landscape',this.model.paper.margin_points);})
+        this.pill('无边距',this.model.paper.margin_points===0,()=>{this.model.paper=new Paper(this.model.paper.paper,this.model.paper.orientation,0);})
+        this.pill('标准 24 pt',this.model.paper.margin_points===24,()=>{this.model.paper=new Paper(this.model.paper.paper,this.model.paper.orientation,24);})
+      }
+    }.alignItems(HorizontalAlign.Start).padding(12).borderRadius(16).backgroundColor(this.palette().surface).width('100%')
+    this.action('生成 PDF',()=>this.model.generatePdf(),true,this.model.pages.length>0&&!this.model.busy)
+  }
+  @Builder batch(){
+    Text('批量处理').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    Text('为多张图片设置统一方案，逐张处理与交付。').fontColor(this.palette().muted)
+    this.action('选择图片',()=>this.select(Pick.Batch))
+    if(!this.model.batchSources.length){Text('还没有选图。').fontColor(this.palette().muted)}
+    ForEach(this.model.batchSources,(s:Source)=>{
+      Row(){Text(s.name).layoutWeight(1).fontColor(this.palette().text)
+        this.action('移除',()=>{this.model.batchSources=this.model.batchSources.filter(p=>p.path!==s.path);})
+      }.width('100%')
+    },(s:Source)=>s.path)
+    Flex({wrap:FlexWrap.Wrap}){
+      ForEach([Tool.Water,Tool.Compress,Tool.Format,Tool.Hidden],(t:Tool)=>{this.pill(t,this.batchTool===t,()=>{this.batchTool=t;})})
+    }
+    PlanPanel({plan:this.model.batchPlan,tool:this.batchTool,palette:this.palette(),batch:true,
+      source:this.model.batchSources[0]?.size??new Size(1200,900),edge:this.model.cap?.edge??4096,
+      alpha:this.model.batchSources.some(s=>s.alpha),commit:(p:Plan)=>{this.model.batchPlan=p;}})
+    this.action('确认保存位置',()=>{this.prompt='folder';},true,this.model.batchSources.length>0&&!this.model.busy)
+  }
+  @Builder queue(){
+    Text(this.model.busy?'正在批量处理':'批量处理结果').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    Text('已保存 '+this.model.lines.filter(l=>!!l.saved).length+' · 失败 '+this.model.lines.filter(l=>l.outcome===2).length+
+      ' · 未完成 '+this.model.lines.filter(l=>!l.saved&&l.outcome!==2).length).fontColor(this.palette().muted)
+    if(this.model.batchSnapshot){
+      Text(this.model.batchSnapshot.encoding.format.toUpperCase()+' · '+(this.model.batchSnapshot.watermark?'水印':'无水印')+' · '+
+        (this.model.batchSnapshot.target?'≤ '+this.model.batchSnapshot.target.max_kb+' KB':'无体积限制')+' · 清理隐藏信息').fontColor(this.palette().muted)
+    }
+    if(this.model.busy){
+      Progress({value:this.model.progress.done,total:Math.max(1,this.model.progress.total),type:ProgressType.Linear}).width('100%')
+      Text(this.model.progress.done+' / '+this.model.progress.total+' · '+(this.model.progress.phase===2?'校验':'处理')).fontColor(this.palette().muted)
+    }
+    ForEach(this.model.lines,(l:BatchLine,i:number)=>{
+      Column({space:5}){
+        Text(l.source.name).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+        Text(l.saved?'已保存':l.outcome===2?errorText(l.error):l.outcome===3?'已取消':
+          this.model.busy&&i===this.model.progress.done?'正在处理':'未完成').fontColor(this.palette().muted)
+        if(l.saved){this.action('分享此副本',()=>this.model.shareBatch(l),false,!this.model.busy)}
+      }.width('100%').padding(12).borderRadius(14).backgroundColor(this.palette().surface).alignItems(HorizontalAlign.Start)
+    },(l:BatchLine)=>l.source.path)
+    if(this.model.busy){this.action('取消任务',()=>{this.prompt='cancel';})}
+    else{this.action('仅重试失败项',()=>this.model.batch('copies',true),true,this.model.lines.some(l=>l.outcome===2))}
+  }
+  @Builder navigationPages(){
+    if(this.model.result?.format===5){
+      Row({space:8}){
+        this.action('上一页',()=>this.model.viewPage(this.model.resultPage-1),false,this.model.resultPage>0&&!this.model.busy)
+        Text((this.model.resultPage+1)+' / '+(this.model.result?.pages??0))
+        this.action('下一页',()=>this.model.viewPage(this.model.resultPage+1),false,this.model.resultPage+1<(this.model.result?.pages??0)&&!this.model.busy)
+      }
+    }
+  }
+  @Builder result(){
+    Text('导出结果').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    if(this.model.result){
+      Text('文件校验通过').fontColor(this.palette().positive)
+      if(this.model.resultMap){
+        Image(this.model.resultMap).width('100%').height(255).objectFit(ImageFit.Contain)
+          .onClick(()=>{this.full=true;}).accessibilityText('全屏查看结果')
+      }
+      this.navigationPages()
+      this.action('全屏查看结果',()=>{this.full=true;},false,!!this.model.resultMap)
+      Column({space:5}){
+        Text(this.model.result.extension().toUpperCase()+' · '+bytesLabel(this.model.result.bytes.byteLength)).fontColor(this.palette().text)
+        if(this.model.result.format===5){Text(this.model.result.pages+' 页 · 等比排版 · 清理隐藏信息')}
+        else{
+          Text('最终尺寸 '+this.model.result.size.label())
+          if(this.model.source&&this.model.source.original.label()!==this.model.source.size.label()){
+            Text('来源 '+this.model.source.original.label()+' → 处理 '+this.model.source.size.label())
+          }
+          if(this.model.plan.target){Text('目标 ≤ '+this.model.plan.target.max_kb+' KB · 符合')}
+          Text((this.model.plan.regions.length?'遮挡 · ':'')+(this.model.plan.watermark?'水印 · ':'')+'格式转换 · 清理隐藏信息')
+        }
+        Text('清理受支持的隐藏信息。请自行检查画面上的可见内容。').fontColor(this.palette().muted)
+      }.padding(12).borderRadius(16).backgroundColor(this.palette().surface).width('100%').alignItems(HorizontalAlign.Start)
+      Text(this.model.saved?'保存成功':'已生成，尚未保存').fontColor(this.palette().text)
+      if(this.model.shared){Text('已调用系统分享，接收结果由接收应用管理。').fontColor(this.palette().muted)}
+      Flex({wrap:FlexWrap.Wrap}){
+        this.action('保存副本',()=>this.model.save(),true,!this.model.saved&&!this.model.busy)
+        this.action('系统分享',()=>this.model.share(),false,!this.model.busy)
+        this.action('返回修改',()=>this.model.go(this.model.origin))
+        this.action('处理下一张',()=>{this.model.releaseEditor();this.select(Pick.Single);})
+      }
+      Text('原始图片未被修改。').fontColor(this.palette().muted)
+    }
+  }
+  @Builder privacy(){
+    Text('隐私承诺').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    Text('图片处理在设备内完成。无账号、广告、内购和遥测。你决定是否保存或分享副本。系统可能先下载云端文件。').fontColor(this.palette().text)
+    Text('不透明色块替换选区内的画面；马赛克和模糊只弱化视觉信息。').fontColor(this.palette().muted)
+    HiddenPanel({palette:this.palette()})
+  }
+  @Builder about(){
+    Text('关于隐私文档').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    Text('晚宁共创计划 #003 · 客户端候选 0.1.0 · Rust 内核 0.1.0 · ABI 1.0').fontColor(this.palette().muted)
+    this.action('隐私声明（离线）',()=>this.model.go(Screen.Privacy))
+    this.action('开源内核与许可证（离线）',()=>this.licenses())
+    this.action('反馈与建议',()=>{this.prompt='feedback';})
+    Text('晚风轻起 · 宁静致远').fontColor(this.palette().warm)
+  }
+  @Builder promptCard(){
+    Column({space:9}){
+      if(this.prompt==='picker'){
+        Text('选择图片').fontWeight(FontWeight.Bold)
+        this.action('系统相册',()=>{this.prompt='';this.model.pick(true);},true)
+        this.action('系统文件',()=>{this.prompt='';this.model.pick(false);})
+        this.action('取消',()=>{this.prompt='';})
+      }else if(this.prompt==='folder'){
+        Text('确认批量保存位置').fontWeight(FontWeight.Bold)
+        Text('每次创建独立目录。实际写入成功后才计为已保存。')
+        this.action('应用副本 / 处理副本',()=>{this.prompt='';this.model.batch('copies');},true)
+        this.action('应用副本 / 材料交付',()=>{this.prompt='';this.model.batch('delivery');})
+        this.action('取消',()=>{this.prompt='';})
+      }else if(this.prompt==='cancel'){
+        Text('取消任务？已保存的副本保留。')
+        this.action('取消任务',()=>{this.prompt='';this.model.cancel();},true)
+        this.action('继续处理',()=>{this.prompt='';})
+      }else if(this.prompt==='feedback'){
+        Text('打开反馈入口前，请勿上传真实证件或敏感资料。')
+        this.action('打开项目页',()=>this.feedback(),true)
+        this.action('取消',()=>{this.prompt='';})
+      }else if(this.prompt==='licenses'){
+        Text('离线许可证').fontWeight(FontWeight.Bold)
+        Scroll(){Text(this.licenseText).fontColor(this.palette().text)}.layoutWeight(1)
+        this.action('关闭',()=>{this.prompt='';})
+      }else if(this.prompt==='preview'){
+        Text('页面预览')
+        if(this.preview){Image(this.preview).height(330).width('100%').objectFit(ImageFit.Contain)}
+        this.action('关闭',()=>{this.prompt='';this.preview=undefined;})
+      }else if(this.model.pending.length>0){
+        Text('部分图片超出导入尺寸').fontWeight(FontWeight.Bold)
+        ForEach(this.model.pending.filter(p=>!this.model.cap?.fits(p.original)),(p:Pending)=>{
+          Text(p.name+' · '+p.original.label()+' → '+(this.model.cap?.legal(p.original).label()??'')).fontColor(this.palette().muted)
+        },(p:Pending)=>p.path)
+        Text('缩小可能影响清晰度，仅用于本次处理，原图不变。')
+        this.action('缩小后导入',()=>this.model.approveImport(1),true)
+        this.action('选择更小尺寸',()=>this.model.approveImport(.8))
+        this.action('重新选择',()=>{this.model.pending=[];this.prompt='picker';})
+        this.action('取消',()=>{this.model.pending=[];})
+      }else if(this.model.ratioPending){
+        Text('输出宽高会改变画面比例。确认后允许按新宽高拉伸。')
+        this.action('确认按指定尺寸处理',()=>{this.model.ratioPending=false;this.model.exportImage(this.model.ratioCompare,true);},true)
+        this.action('返回修改',()=>{this.model.ratioPending=false;})
+      }else if(this.model.targetFailed){
+        Text('无法达到目标大小。当前没有生成合格文件。')
+        this.action('允许等比缩小后重试',()=>{this.model.targetFailed=false;this.model.recover(true);},true)
+        this.action('修改目标大小',()=>{this.model.targetFailed=false;this.model.tool=Tool.Compress;})
+        this.action('取消体积限制并导出',()=>{this.model.targetFailed=false;this.model.recover(false);})
+      }else if(this.model.notice){
+        Text(this.model.notice).fontColor(this.palette().text)
+        this.action('知道了',()=>{this.model.notice='';},true)
+      }
+    }.padding(18).alignItems(HorizontalAlign.Start).width('92%').constraintSize({maxWidth:520,maxHeight:'88%'})
+      .backgroundColor(this.palette().surface).borderRadius(20).border({width:1,color:this.palette().border})
+  }
+  @Builder content(){
+    if(this.model.screen===Screen.Editor){EditorScreen({store:this.model,palette:this.palette()})}
+    else{
+      Scroll(){
+        Column({space:12}){
+          if(this.model.screen===Screen.Home){this.home()}
+          else if(this.model.screen===Screen.Privacy){this.privacy()}
+          else if(this.model.screen===Screen.About){this.about()}
+          else if(this.model.screen===Screen.Pdf){this.pdf()}
+          else if(this.model.screen===Screen.Batch){this.batch()}
+          else if(this.model.screen===Screen.Queue){this.queue()}
+          else if(this.model.screen===Screen.Result){this.result()}
+        }.alignItems(HorizontalAlign.Start).width('100%').padding(16)
+      }.layoutWeight(1).width('100%')
+    }
+  }
+  build(){
+    Stack({alignContent:Alignment.Center}){
+      Column(){
+        this.header()
+        if(!this.foreground){
+          Text('预览已隐藏').fontColor(this.palette().muted).textAlign(TextAlign.Center).layoutWeight(1).width('100%')
+        }else{this.content()}
+        if(this.model.busy&&this.model.screen!==Screen.Queue){
+          Row({space:8}){LoadingProgress().width(25).height(25)
+            Text('处理中 '+this.model.progress.done+' / '+this.model.progress.total).fontColor(this.palette().text).layoutWeight(1)
+            this.action('取消',()=>this.model.cancel())
+          }.padding(9).width('100%')
+        }
+      }.width('100%').height('100%')
+      if(this.foreground&&this.full){
+        Column({space:9}){
+          Row(){Text('结果预览').fontColor(this.palette().text).layoutWeight(1)
+            this.action('关闭',()=>{this.full=false;})}.width('100%')
+          if(this.model.resultMap){Image(this.model.resultMap).width('100%').layoutWeight(1).objectFit(ImageFit.Contain)}
+          this.navigationPages()
+        }.padding(14).width('100%').height('100%').backgroundColor(this.palette().surface)
+      }
+      if(this.foreground&&(this.prompt||this.model.pending.length||this.model.notice||this.model.ratioPending||this.model.targetFailed)){
+        Stack({alignContent:Alignment.Center}){
+          Column(){}.width('100%').height('100%').backgroundColor('#88151C24').onClick(()=>{})
+          this.promptCard()
+        }.width('100%').height('100%')
+      }
+    }.width('100%').height('100%').backgroundColor(this.palette().background)
+  }
+}
