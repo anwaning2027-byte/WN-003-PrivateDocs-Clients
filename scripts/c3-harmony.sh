@@ -6,7 +6,12 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 : "${JAVA_HOME:?Set JAVA_HOME to a JDK 21 installation}"
 clt="$(cd "$HARMONY_CLT_HOME" && pwd)"
 export DEVECO_SDK_HOME="$clt/sdk"
-export PATH="$JAVA_HOME/bin:$clt/bin:$clt/node/bin:$clt/hvigor/bin:$clt/ohpm/bin:$PATH"
+export DEVECO_NODE_HOME="$clt/tool/node"
+export PATH="$JAVA_HOME/bin:$clt/bin:$DEVECO_NODE_HOME/bin:$PATH"
+if [[ ! -x "$DEVECO_NODE_HOME/bin/node" ]]; then
+  echo "Bundled Linux Node.js is missing or not executable." >&2
+  exit 2
+fi
 if [[ "$(uname -sm)" != "Linux x86_64" || ! -d "$DEVECO_SDK_HOME/default/hms/ets" ]]; then
   echo "Expected Linux x86_64 and the commercial HarmonyOS SDK component." >&2
   exit 2
