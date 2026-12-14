@@ -1,6 +1,6 @@
 # C3 · HarmonyOS NEXT 构建准备与验证
 
-更新于 2026-12-15。当前交付是 HarmonyOS NEXT 源码、主机测试和 Rust 静态归档。商业 SDK 构建依赖官方 Linux x64 下载元数据及构建环境，HAP 尚未生成。
+更新于 2026-12-15。当前交付是 HarmonyOS NEXT 源码、主机测试和 Rust 静态归档。商业 SDK 已取得下载条目和预期校验值。该包的许可及构建环境待确认，HAP 尚未生成。
 
 ## 基线与实现
 
@@ -15,10 +15,11 @@
 | --- | --- |
 | 正式发布 | 2026-11-30 的 26.0.1 Release。官方配套 CLI 26.0.1.450、商业 SDK 26.0.1、Hvigor 6.26.22、ohpm 26.0.1.220、Node.js 24.14.1，推荐 JDK 21。 |
 | 兼容配置 | CLI 内置商用 SDK 作为编译 SDK，工程模型对齐 26.0.1。兼容 API 与目标 API 保持为 5.0.2(14)。该搭配的编译结果和 API 14 运行能力待验证。 |
-| Linux x64 包 | 正式公告与官方下载入口已定位。华为下载中心的文件详情需要登录，未登录的官方服务未返回元数据。当前仍待核对该条目的实际下载字节数、官方 SHA-256 和许可正文，解压占用也未测。以下载中心对应条目与许可为准。 |
+| Linux x86 包 | 所有者提供的华为下载中心截图显示 Command Line Tools for Linux(x86) 26.0.1.450，页面标示 2.7 GB，发布日期 2026-11-30，并提供 PGP 入口。页面 SHA-256 由所有者复制为 `a884ba67162d1678a352fbe4eddb233042953429b5bd93802232e0feeb2022c3`。实际文件字节数、包文件名、归档内容、解压体积及哈希实测仍待获取文件后核对。 |
+| 许可 | 已定位现行《华为开发者服务协议》及官方 Linux CI 指引。通用协议说明特定服务可能另有附加条款，当前未取得 26.0.1 Release CLI 包随附的许可正文，私有 CI 上的复制和使用条件待核对。 [华为开发者服务协议](https://developer.huawei.com/consumer/cn/doc/app/hdc-agreement-service-0000002765328539/) |
 | 标准 Actions | 私有标准 Linux x64 2 vCPU、8 GB RAM、14 GB SSD。华为 Linux 构建文档列 8 GB 最低、16 GB 推荐内存及 100 GB 磁盘条件。14 GB 的标准运行器低于官方磁盘条件，无法预先认定可用。 |
 | 免费额度 | GitHub Free 当前公布 $12/月的包含计算量及 500 MB 产物存储。标准 Linux x64 为 $0.006/分钟，单次 30 分钟上限对应最多 $0.18 的额度，账户实时余额待确认；当前未触发 CI。 |
-| 磁盘预算 | 在获准的构建机先记录实际可用空间和下载 ZIP 字节数，校验官方 SHA-256，再用 ZIP 目录统计解压预计字节数，并计入 Rust 目标与编译缓存、Hvigor/ohpm 缓存、临时目录与 HAP。Rust 静态归档本轮实测约 44.9 MiB。完整峰值待首次商业构建测量。 |
+| 磁盘预算 | 在获准的构建机先记录实际可用空间和下载 ZIP 字节数，校验官方 SHA-256，再用 ZIP 目录统计解压预计字节数，并计入 Rust 目标与编译缓存、Hvigor/ohpm 缓存、临时目录与 HAP。若按页面 2.7 GB 十进制估算，当前 D 盘 44.97 GiB 可用，仅暂存一份下载包后约剩 42.46 GiB。该值只覆盖压缩包暂存。Rust 静态归档本轮实测约 44.9 MiB，完整峰值待测。 |
 
 确认许可允许目标环境使用 SDK 后，优先评估官方直取加固定校验值的私有手动流水线。如果资产无法经合规官方渠道在 Actions 获取，或标准机空间不满足，使用所有者认可的受信 Linux 主机。私有仓库没有已登记的自托管运行器。两个方案都使用相同的 [构建脚本和指引](BUILD.md)，仅保留 HAP、日志摘要和 SHA-256，按免费额度短期存放。构建日志分别记录 ArkTS 编译、Node-API 及 Rust 链接、HAP 打包与安装结果。当前实际执行的脚本检查是 Bash 语法、Python 命令入口与归档验证。 [官方发布公告](https://developer.huawei.com/consumer/cn/information/tools/057074548a064cc88236ae0cb33a0bbc) · [官方下载中心](https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos) · [官方配套说明](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/deveco-studio-new-features-2601/) · [官方 Linux 构建指引](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-command-line-building-app/) · [GitHub 运行器](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) · [GitHub 额度](https://docs.github.com/en/billing/reference/product-usage-included) · [计费单价](https://docs.github.com/en/billing/reference/actions-runner-pricing)
 
