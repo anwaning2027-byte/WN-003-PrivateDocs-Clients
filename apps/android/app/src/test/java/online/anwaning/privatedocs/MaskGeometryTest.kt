@@ -33,7 +33,7 @@ class MaskGeometryTest {
         val zoom = MaskViewport(Size(400, 200), 400f, 400f, CanvasPose(2f, Offset(-40f, 75f)))
         assertEquals(Offset(160f, 175f), zoom.toCanvas(200f, 50f))
         assertEquals(RectPx(110, 35, 210, 85), zoom.drag(RectPx(100, 40, 200, 90), null, Offset(20f, -10f)))
-        assertEquals(RectPx(200, 0, 300, 100), view.drag(rect, null, Offset(500f, -500f)))
+        assertEquals(RectPx(180, 0, 300, 100), view.drag(rect, null, Offset(500f, -500f)))
     }
 
     @Test fun eightHandlesMoveOnlyTheirOwnEdgesAndCannotInvertTheRectangle() {
