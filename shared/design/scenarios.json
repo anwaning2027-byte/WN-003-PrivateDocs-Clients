@@ -1,0 +1,34 @@
+[
+  {
+    "id": "id",
+    "name": "证件提交",
+    "description": "用途水印 · JPG",
+    "text": "仅限证件提交",
+    "format": "jpeg",
+    "tool": "watermark"
+  },
+  {
+    "id": "job",
+    "name": "求职入职",
+    "description": "用途水印 · 体积选项",
+    "text": "仅限入职办理",
+    "format": "jpeg",
+    "tool": "watermark"
+  },
+  {
+    "id": "rental",
+    "name": "租房材料",
+    "description": "租房水印 · JPG",
+    "text": "仅限租房使用",
+    "format": "jpeg",
+    "tool": "watermark"
+  },
+  {
+    "id": "shot",
+    "name": "截图分享",
+    "description": "优先遮挡 · PNG",
+    "text": null,
+    "format": "png",
+    "tool": "mask"
+  }
+]

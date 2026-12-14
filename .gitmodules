@@ -1,0 +1,3 @@
+[submodule "third_party/privatedocs-core"]
+	path = third_party/privatedocs-core
+	url = https://github.com/anwaning2027-byte/WN-003-PrivateDocs.git

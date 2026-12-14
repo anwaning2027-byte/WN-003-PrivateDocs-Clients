@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.icc binary
+*.rgb binary
+prototypes/ui1/** -text whitespace=-blank-at-eof,-blank-at-eol
+docs/UI0-BASELINE.md -text whitespace=-blank-at-eof,-blank-at-eol
