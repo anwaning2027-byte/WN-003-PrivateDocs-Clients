@@ -2,31 +2,18 @@ package online.anwaning.privatedocs
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -184,63 +171,27 @@ private fun colorKey(rgb:List<Int>)=if(rgb.first()==255)"white" else if(rgb.firs
     var selected by remember(source.key){mutableIntStateOf(-1)}
     var shape by remember(source.key){mutableStateOf("solid")}
     var collapsed by remember{mutableStateOf(false)}
-    var scale by remember(source.key){mutableFloatStateOf(1f)}
-    var pan by remember(source.key){mutableStateOf(Offset.Zero)}
-    var draft by remember(source.key){mutableStateOf<RectPx?>(null)}
-    val trans=rememberTransformableState { zoomChange,panChange,_->scale=(scale*zoomChange).coerceIn(1f,5f)
-        pan=if(scale>1f)pan+panChange else Offset.Zero }
+    var pose by remember(source.key){mutableStateOf(CanvasPose())}
     val allowed=if(store.pageKey==null)Tool.entries else listOf(Tool.MASK,Tool.WATER,Tool.HIDDEN)
     ScrollPage{
         Text(if(source.original==source.size)"处理 ${source.size.label}" else "来源 ${source.original.label} · 处理 ${source.size.label}")
-        BoxWithConstraints(Modifier.fillMaxWidth().height(310.dp).clip(RoundedCornerShape(16.dp)).background(Design.canvas),
-            contentAlignment=Alignment.Center){
-            val density=LocalDensity.current
-            val factor=min(maxWidth.value/source.size.width,maxHeight.value/source.size.height)
-            val units=with(density){factor.dp.toPx()}
-            Box(Modifier.size((source.size.width*factor).dp,(source.size.height*factor).dp)
-                .graphicsLayer{scaleX=scale;scaleY=scale;translationX=pan.x;translationY=pan.y}
-                .transformable(trans)){
-                (if(store.originalVisible)store.original else store.preview)?.let{
-                    Image(it.asImageBitmap(),if(store.originalVisible)"原图"else "内核处理预览",Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds)
-                }
-                if(store.tool==Tool.MASK && !store.originalVisible)store.plan.regions.forEachIndexed{i,region->
-                    val rect=if(i==selected)draft?:region.rect else region.rect
-                    fun control(edge:String):Modifier=Modifier.pointerInput(i,edge,region.rect,scale){
-                        var dx=0f;var dy=0f
-                        detectDragGestures(onDragStart={selected=i;shape=region.kind;dx=0f;dy=0f},onDragCancel={draft=null},
-                            onDragEnd={
-                                draft?.let { last ->
-                                    if(i in store.plan.regions.indices){
-                                        val list=store.plan.regions.toMutableList();list[i]=region.copy(rect=last);store.draft(store.plan.copy(regions=list))
-                                    }
-                                };draft=null
-                            }){change,delta->
-                            change.consume();dx+=delta.x;dy+=delta.y
-                            draft=moveRegion(region.rect,edge,source.size,(dx/units).roundToInt(),(dy/units).roundToInt())
-                        }
-                    }
-                    Box(control("move").offset((rect.left*factor).dp,(rect.top*factor).dp)
-                        .size(((rect.right-rect.left)*factor).dp,((rect.bottom-rect.top)*factor).dp)
-                        .border(2.dp,if(i==selected)palette.warm else Color.White)
-                        .clickable{selected=i;shape=region.kind})
-                    // Eight visible drag handles are paired with numeric controls below.
-                    if(selected==i)listOf("nw","n","ne","w","e","sw","s","se").forEach{key->
-                        val x=if(key.contains('w'))rect.left.toFloat() else if(key.contains('e'))rect.right.toFloat() else (rect.left+rect.right)/2f
-                        val y=if(key.contains('n'))rect.top.toFloat() else if(key.contains('s'))rect.bottom.toFloat() else (rect.top+rect.bottom)/2f
-                        Box(control(key).offset((x*factor-14).dp,(y*factor-14).dp).size(28.dp),contentAlignment=Alignment.Center){
-                            Box(Modifier.size(9.dp).background(palette.warm,CircleShape))
-                        }
-                    }
-                }
-            }
-        }
+        MaskCanvas(
+            image=(if(store.originalVisible)store.original else store.preview)?.asImageBitmap(),
+            source=source, plan=store.plan, showMasks=store.tool==Tool.MASK && !store.originalVisible,
+            canEdit=!store.busy, originalVisible=store.originalVisible, selected=selected, pose=pose, warm=palette.warm,
+            select={index->
+                store.plan.regions.getOrNull(index)?.let {selected=index;shape=it.kind}
+            },
+            changePose={pose=it},
+            commit={expected,index,bounds->store.adjustMask(source.key,expected,index,bounds)}
+        )
         Row(verticalAlignment=Alignment.CenterVertically){
             Text("按住看原图",Modifier.heightIn(min=44.dp).pointerInput(Unit){
                 detectTapGestures(onPress={store.originalVisible=true;tryAwaitRelease();store.originalVisible=false})
             })
             TextButton(onClick={store.originalVisible=!store.originalVisible}){Text(if(store.originalVisible)"退出原图"else "切换原图")}
             Spacer(Modifier.weight(1f))
-            TextButton(onClick={scale=1f;pan=Offset.Zero}){Text("适配")}
+            TextButton(onClick={pose=CanvasPose()}){Text("适配")}
         }
         Tabs(allowed,store.tool,store.plan){store.originalVisible=false;store.tool=it}
         TextButton(onClick={collapsed=!collapsed}){Text(if(collapsed)"展开工具托盘"else "收起工具托盘")}
@@ -267,8 +218,8 @@ private fun colorKey(rgb:List<Int>)=if(rgb.first()==255)"white" else if(rgb.firs
                 Text("${store.plan.regions.size} / 32 个选区")
                 if(store.plan.regions.isNotEmpty())Choices("选区",store.plan.regions.indices.map{it.toString() to "选区 ${it+1}"},selected.toString()){selected=it.toInt();shape=store.plan.regions[selected].kind}
                 if(selected in store.plan.regions.indices){
-                    val i=selected;val region=store.plan.regions[i];val r=region.rect
-                    fun update(new:RectPx){val list=store.plan.regions.toMutableList();list[i]=region.copy(rect=new);store.draft(store.plan.copy(regions=list))}
+                    val i=selected;val active=store.plan;val r=active.regions[i].rect
+                    fun update(new:RectPx){store.adjustMask(source.key,active,i,new)}
                     Text("精确调整位置与尺寸")
                     NumberField("左侧",r.left,0..(source.size.width-(r.right-r.left))){x->update(r.copy(left=x,right=x+r.right-r.left))}
                     NumberField("顶部",r.top,0..(source.size.height-(r.bottom-r.top))){y->update(r.copy(top=y,bottom=y+r.bottom-r.top))}
@@ -285,15 +236,4 @@ private fun colorKey(rgb:List<Int>)=if(rgb.first()==255)"white" else if(rgb.firs
             Button(onClick={store.go(Screen.RESULT)}){Text("使用这份结果")}
         }
     }
-}
-private fun moveRegion(r:RectPx,edge:String,s:Size,dx:Int,dy:Int):RectPx {
-    if(edge=="move"){
-        val x=(r.left+dx).coerceIn(0,s.width-(r.right-r.left))
-        val y=(r.top+dy).coerceIn(0,s.height-(r.bottom-r.top))
-        return RectPx(x,y,x+r.right-r.left,y+r.bottom-r.top)
-    }
-    return RectPx(if('w' in edge)(r.left+dx).coerceIn(0,r.right-1)else r.left,
-        if('n' in edge)(r.top+dy).coerceIn(0,r.bottom-1)else r.top,
-        if('e' in edge)(r.right+dx).coerceIn(r.left+1,s.width)else r.right,
-        if('s' in edge)(r.bottom+dy).coerceIn(r.top+1,s.height)else r.bottom)
 }

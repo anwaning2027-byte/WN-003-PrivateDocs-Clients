@@ -174,6 +174,12 @@ class Store(app:Application):AndroidViewModel(app) {
         canUndo=false;canRedo=false;tool=if(p.mark!=null)Tool.WATER else Tool.MASK
         if(visible){go(Screen.EDITOR);refresh()}
     }
+    internal fun adjustMask(sourceKey: String, expected: Plan, index: Int, bounds: RectPx) {
+        val image = source ?: return
+        if (image.key != sourceKey || plan != expected || busy || tool != Tool.MASK || originalVisible) return
+        plan.withMaskBounds(index, bounds, image.size)?.let(::draft)
+    }
+
     fun draft(next:Plan) {
         if(next==plan)return
         perform{

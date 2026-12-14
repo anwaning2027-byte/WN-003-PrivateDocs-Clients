@@ -364,7 +364,7 @@ class MainActivity:ComponentActivity() {
                 }
                 Screen.ABOUT->ScrollPage{
                     Text("关于隐私文档",style=MaterialTheme.typography.headlineSmall)
-                    Text("晚宁共创计划 #003 · 客户端候选 0.1.1 · 内核 0.1.0 · ABI 1.0")
+                    Text("晚宁共创计划 #003 · 客户端候选 0.1.2 · 内核 0.1.0 · ABI 1.0")
                     TextButton(onClick={store.go(Screen.PRIVACY)}){Text("隐私声明（离线）")}
                     TextButton(onClick={licenses=true}){Text("开源内核与许可证（离线）")}
                     TextButton(onClick={feedback=true}){Text("反馈与建议")}
