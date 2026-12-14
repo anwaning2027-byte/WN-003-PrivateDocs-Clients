@@ -24,7 +24,7 @@ GitHub Free 的每月免费计算用量价值为 12 美元，包含 500 MB Actio
 bash scripts/c2-android.sh /path/to/isolated-c2-android
 ~~~
 
-APK 只打包 arm64-v8a。验证包括调试签名、包名和 ABI、所有原生库的 AArch64 ELF LOAD 对齐、未压缩条目、ZIP 16 KiB 对齐和样本及许可资源。脚本输出 SHA256SUMS。调试密钥由 Gradle 在临时运行器生成，只保留签名后的 APK。部署验收须在设备上实际安装及启动，若设备支持 16 KiB 则用 adb shell getconf PAGE_SIZE 记录实际模式。刚构建的 APK 或静态对齐都无法给出设备运行结论。 [Ubuntu 24.04 运行器](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md) · [Android 16 KiB 页面规范](https://developer.android.com/guide/practices/page-sizes)
+APK 只打包 arm64-v8a。验证包括调试签名、包名和 ABI、所有原生库的 AArch64 ELF LOAD 对齐、未压缩条目、ZIP 16 KiB 对齐和样本及许可资源。脚本输出 SHA256SUMS。Android 测试交付工作流从私有仓库授权的 Secret 读取专用测试证书，用于后续测试 APK 的覆盖安装。临时运行器只保留构建期间所需的密钥文件，交付只包含已签名 APK。首次从原临时证书安装的 0.1.0 切换至 0.1.1 时须先卸载旧版。部署验收须在设备上实际安装及启动，若设备支持 16 KiB 则用 adb shell getconf PAGE_SIZE 记录实际模式。刚构建的 APK 或静态对齐都无法给出设备运行结论。 [Ubuntu 24.04 运行器](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md) · [Android 16 KiB 页面规范](https://developer.android.com/guide/practices/page-sizes)
 
 ## iOS
 
