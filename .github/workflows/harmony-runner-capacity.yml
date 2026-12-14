@@ -1,0 +1,45 @@
+name: HarmonyOS runner capacity
+
+on:
+  workflow_dispatch:
+    inputs:
+      free_budget_confirmed:
+        description: Free Actions allowance or hard spending stop confirmed
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  ubuntu-24-04:
+    if: inputs.free_budget_confirmed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Measure standard Linux runner before any toolchain use
+        shell: bash
+        run: |
+          {
+            printf 'arch=%s\n' "$(uname -m)"
+            printf 'image=%s %s\n' "$ImageOS" "$ImageVersion"
+            printf 'logical_cpu=%s\n' "$(nproc)"
+            printf '\nDisk bytes (workspace, runner temp, home)\n'
+            df -PB1 "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "$HOME"
+            printf '\nHost memory bytes\n'
+            free -b
+            printf '\nCgroup v2 memory limits and use in bytes\n'
+            group=$(awk -F: '$1=="0" {print $3}' /proc/self/cgroup)
+            if [[ -n "$group" ]]; then
+              while true; do
+                for field in memory.max memory.current; do
+                  file="/sys/fs/cgroup$group/$field"
+                  if [[ -r "$file" ]]; then
+                    printf '%s %s=%s\n' "$group" "$field" "$(cat "$file")"
+                  fi
+                done
+                [[ "$group" == / ]] && break
+                group=$(dirname "$group")
+              done
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"

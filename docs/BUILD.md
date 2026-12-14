@@ -43,7 +43,21 @@ Apple Silicon Mac 若已有相符模拟器，可解包后使用 xcrun simctl ins
 
 候选构建工具为商业版 HarmonyOS SDK 26.0.1 Release，使用官方 Linux x64 Command Line Tools 26.0.1.450、Hvigor 6.26.22 和 JDK 21。项目使用该版本的工程模型，显式保持兼容版本和目标版本为 5.0.2（API 14）。构建需从官方下载中心核对包的大小、SHA-256 和许可，再在获准的 Linux x64 主机准备工具。下载元数据、运行器容量评估及签名条件见 [HarmonyOS NEXT 专项报告](C3-HARMONY-NEXT.md)。 [官方下载页](https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos) · [官方版本配套](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/deveco-studio-new-features-2601/) · [命令行构建文档](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-command-line-building-app/)
 
-在含已固定子模块的干净检出内，使用 Rust 1.96.0 并提前准备 aarch64-unknown-linux-ohos 目标。JDK 与命令行路径由构建机提供：
+获取 ZIP 后，运行下列只读核验。脚本会比对冻结的 SHA-256，报告压缩包实际字节数、ZIP 成员的未压缩字节数和许可文件候选路径。第二项是 ZIP 目录声明的逻辑体积；获准解压后，在 Linux 主机用 du 核对实际落盘体积，再计入构建缓存与峰值。
+
+~~~sh
+python3 scripts/audit_harmony_cli.py "$OFFICIAL_HARMONY_ZIP"
+du -sh "$HARMONY_CLT_HOME"
+~~~
+
+需保留整机内存和磁盘峰值时，将涉及的文件系统传给测量脚本。重复指定同一文件系统时合并，峰值按 1 秒采样。下面的命令覆盖构建。要取得含下载和解压的端到端峰值，用相同的方法包住经确认的下载、解压及构建步骤。有关 GitHub Actions 的空载测量和独立 Linux 方案见 [专项报告](C3-HARMONY-NEXT.md)。
+
+~~~sh
+python3 scripts/measure_harmony_resources.py --path "$PWD" --path "$HOME" --path "${TMPDIR:-/tmp}" -- \
+  bash scripts/c3-harmony.sh
+~~~
+
+在含已固定子模块的干净检出内，使用 Rust 1.96.0 并提前准备 aarch64-unknown-linux-ohos 目标。JDK 与命令行路径由构建机提供。
 
 ~~~sh
 git submodule update --init --recursive

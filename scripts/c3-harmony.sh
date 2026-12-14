@@ -41,6 +41,11 @@ ohpm --version
 rustc --version
 
 cd "$root/apps/harmonyos"
+hap="$PWD/entry/build/default/outputs/default/entry-default-unsigned.hap"
+if [[ -e "$hap" ]]; then
+  echo "Use a fresh checkout for an unsigned build; HAP output already exists." >&2
+  exit 2
+fi
 version="$(hvigorw -v)"
 printf '%s\n' "$version"
 if ! grep -Eq '(^|[^0-9.])6\.26\.22([^0-9.]|$)' <<< "$version"; then
@@ -54,7 +59,6 @@ check_disk
 ohpm install --all
 hvigorw --mode module -p product=default -p module=entry@default -p buildMode=debug assembleHap --no-daemon
 check_disk
-hap="$PWD/entry/build/default/outputs/default/entry-default-unsigned.hap"
 readelf="$DEVECO_SDK_HOME/default/openharmony/native/llvm/bin/llvm-readelf"
 python3 "$root/scripts/check_harmony_hap.py" "$hap" "$readelf"
 sha256sum "$hap"
