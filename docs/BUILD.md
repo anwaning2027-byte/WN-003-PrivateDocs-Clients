@@ -39,7 +39,7 @@ Apple Silicon Mac 若已有相符模拟器，可解包后使用 xcrun simctl ins
 
 ## HarmonyOS NEXT
 
-当前构建从 AppScope/app.json5 读取候选包名 online.anwaning.privatedocs.native。获准签名时，以华为开发者中心最终注册成功的标识配置 Provision Profile，并核对 HAP 包名与工程一致。首发模块选择 phone；平板适配等云真机验证后决定。详见 [平台标识基线](PLATFORM-IDENTIFIERS.md)。
+当前构建从 AppScope/app.json5 读取包名 online.anwaning.privatedocs.native。获准签名时，在华为开发者中心核对 APP ID、Bundle Name 与 Provision Profile，并核对 HAP 包名与工程一致。首发模块选择 phone，平板适配等云真机验证后决定。详见 [平台标识基线](PLATFORM-IDENTIFIERS.md)。
 
 候选构建工具为商业版 HarmonyOS SDK 26.0.1 Release，使用官方 Linux x64 Command Line Tools 26.0.1.450、Hvigor 6.26.22 和 JDK 21。项目使用该版本的工程模型，显式保持兼容版本和目标版本为 5.0.2（API 14）。构建需从官方下载中心核对包的大小、SHA-256 和许可，再在获准的 Linux x64 主机准备工具。下载元数据、运行器容量评估及签名条件见 [HarmonyOS NEXT 专项报告](C3-HARMONY-NEXT.md)。 [官方下载页](https://developer.huawei.com/consumer/cn/download/command-line-tools-for-hmos) · [官方版本配套](https://developer.huawei.com/consumer/cn/doc/harmonyos-releases/deveco-studio-new-features-2601/) · [命令行构建文档](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-command-line-building-app/)
 
@@ -54,6 +54,8 @@ export HARMONY_CLT_HOME="$HARMONY_BUILD_ROOT/cli/command-line-tools"
 du -s -B1 "$HARMONY_CLT_HOME"
 du -s --apparent-size -B1 "$HARMONY_CLT_HOME"
 ~~~
+
+Ubuntu 24.04 精简主机应提前准备 `openjdk-21-jdk-headless`、`unzip` 和 `libgl1`。官方资源编译器依赖 `libGL.so.1`。可以在上面的 `unzip` 命令末尾加 `-x 'command-line-tools/emulator/*'` 省略独立模拟器目录。每次解压使用一个新的空目录。
 
 需保留整机内存和磁盘峰值时，将涉及的文件系统传给测量脚本。重复指定同一文件系统时合并，峰值按 1 秒采样。下面的命令覆盖构建。要取得含下载和解压的端到端峰值，用相同的方法包住经确认的下载、解压及构建步骤。有关 GitHub Actions 的空载测量和独立 Linux 方案见 [专项报告](C3-HARMONY-NEXT.md)。
 
@@ -70,6 +72,12 @@ rustup target add --toolchain 1.96.0 aarch64-unknown-linux-ohos
 export RUSTUP_TOOLCHAIN=1.96.0
 export JAVA_HOME=/path/to/jdk-21
 bash scripts/c3-harmony.sh
+~~~
+
+如果构建机已有与固定内核提交对应且经过校验的 OHOS arm64 静态库，可复用该归档。将它放在 `artifacts/ohos/arm64-v8a/libwanning_privatedocs.a`，并把独立保存的可信 SHA-256 作为 `HARMONY_PREBUILT_CORE_SHA256` 传入。脚本校验摘要、架构和所需 C ABI 符号，然后使用该归档链接。输入库的来源和固定内核提交应随构建记录保存。
+
+~~~sh
+HARMONY_PREBUILT_CORE_SHA256="$VERIFIED_OHOS_CORE_SHA256" bash scripts/c3-harmony.sh
 ~~~
 
 脚本仅构建 HarmonyOS。它生成合成资源、核验固定的 Rust AArch64 归档、调用官方 Hvigor 打包，并检查 HAP 的清单、ArkTS 字节码、arm64 原生库及 SHA-256。首次商业版 SDK 构建应保留 ArkTS、CMake 和 Hvigor 日志，确认链接及包路径与工具版本一致。未签名 HAP 供构建验收，云真机测试使用单独批准的调试签名。

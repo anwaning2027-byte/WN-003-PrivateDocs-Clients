@@ -48,7 +48,12 @@ for k,v in colors["dark"].items():
     ets += f"  p.{k} = {quoted(v)};\n"
 ets += "  return p;\n}\n"
 ets += f"export const canvasColor: string = {quoted(colors['canvas'])};\n"
-ets += "export class Scenario {\n  constructor(public id: string, public name: string, public description: string, public format: string, public tool: string, public text: string) {}\n}\nexport const scenarios: Scenario[] = [\n"
+scenario_fields = ("id", "name", "description", "format", "tool", "text")
+ets += "export class Scenario {\n"
+ets += "".join(f"  {field}: string;\n" for field in scenario_fields)
+ets += "\n  constructor(" + ", ".join(f"{field}: string" for field in scenario_fields) + ") {\n"
+ets += "".join(f"    this.{field} = {field};\n" for field in scenario_fields)
+ets += "  }\n}\nexport const scenarios: Scenario[] = [\n"
 for s in scenes:
     values = ", ".join(quoted(s[k] or "") for k in ("id","name","description","format","tool","text"))
     ets += f"  new Scenario({values}),\n"

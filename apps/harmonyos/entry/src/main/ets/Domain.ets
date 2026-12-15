@@ -1,25 +1,50 @@
 import { image } from '@kit.ImageKit';
 
 export class Size {
-  constructor(public width: number, public height: number) {}
+  width: number;
+  height: number;
+
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
   label(): string { return this.width + ' × ' + this.height; }
   area(): number { return this.width * this.height; }
 }
 export class RectPx {
-  constructor(public left: number, public top: number, public right: number, public bottom: number) {}
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+
+  constructor(left: number, top: number, right: number, bottom: number) {
+    this.left = left;
+    this.top = top;
+    this.right = right;
+    this.bottom = bottom;
+  }
 }
 export class Effect {
   color?: number[];
   block_px?: number;
   radius_px?: number;
-  constructor(public kind: string = 'solid') {
+  kind: string;
+
+  constructor(kind: string = 'solid') {
+    this.kind = kind;
     if (kind === 'solid') this.color = [38,55,71];
     else if (kind === 'mosaic') this.block_px = 18;
     else this.radius_px = 18;
   }
 }
 export class Region {
-  constructor(public rect: RectPx, public effect: Effect = new Effect()) {}
+  rect: RectPx;
+  effect: Effect;
+
+  constructor(rect: RectPx, effect: Effect = new Effect()) {
+    this.rect = rect;
+    this.effect = effect;
+  }
 }
 export class Mark {
   date?: string;
@@ -30,7 +55,11 @@ export class Mark {
   style: string = 'regular';
   angle_degrees: number = -30;
   gap_px?: number = 42;
-  constructor(public text: string = '仅限业务核验') {}
+  text: string;
+
+  constructor(text: string = '仅限业务核验') {
+    this.text = text;
+  }
   clone(): Mark {
     const m = new Mark(this.text);
     m.date=this.date; m.size_px=this.size_px; m.color=this.color.slice(); m.opacity=this.opacity;
@@ -42,7 +71,10 @@ export class Encoding {
   quality?: number;
   matte?: number[];
   effort?: string;
-  constructor(public format: string = 'jpeg') {
+  format: string;
+
+  constructor(format: string = 'jpeg') {
+    this.format = format;
     if (format === 'jpeg') { this.quality=85; this.matte=[255,255,255]; }
     if (format === 'png') this.effort = 'balanced';
   }
@@ -52,7 +84,13 @@ export class Encoding {
   }
 }
 export class Target {
-  constructor(public max_kb: number=200, public allow_resize: boolean=false) {}
+  max_kb: number;
+  allow_resize: boolean;
+
+  constructor(max_kb: number=200, allow_resize: boolean=false) {
+    this.max_kb = max_kb;
+    this.allow_resize = allow_resize;
+  }
 }
 export class Plan {
   version: number=2;
@@ -78,30 +116,96 @@ export class Plan {
   }
 }
 export class Paper {
-  constructor(public paper: string='a4', public orientation: string='portrait', public margin_points: number=24) {}
+  paper: string;
+  orientation: string;
+  margin_points: number;
+
+  constructor(paper: string='a4', orientation: string='portrait', margin_points: number=24) {
+    this.paper = paper;
+    this.orientation = orientation;
+    this.margin_points = margin_points;
+  }
   ratio(): number {
     const r=this.paper==='a4'?595.28/841.89:612/792;
     return this.orientation==='portrait'?r:1/r;
   }
 }
 export class PdfPagePlan {
-  constructor(public input_index: number, public edit: Plan) {}
+  input_index: number;
+  edit: Plan;
+
+  constructor(input_index: number, edit: Plan) {
+    this.input_index = input_index;
+    this.edit = edit;
+  }
 }
 export class PdfPlan {
   version: number=1;
-  constructor(public layout: Paper, public pages: PdfPagePlan[]) {}
+  layout: Paper;
+  pages: PdfPagePlan[];
+
+  constructor(layout: Paper, pages: PdfPagePlan[]) {
+    this.layout = layout;
+    this.pages = pages;
+  }
 }
 export class Source {
-  constructor(public name: string, public path: string, public original: Size, public size: Size, public alpha: boolean) {}
+  name: string;
+  path: string;
+  original: Size;
+  size: Size;
+  alpha: boolean;
+
+  constructor(name: string, path: string, original: Size, size: Size, alpha: boolean) {
+    this.name = name;
+    this.path = path;
+    this.original = original;
+    this.size = size;
+    this.alpha = alpha;
+  }
 }
 export class Page {
-  constructor(public source: Source, public plan: Plan, public thumb?: image.PixelMap) {}
+  source: Source;
+  plan: Plan;
+  thumb?: image.PixelMap;
+
+  constructor(source: Source, plan: Plan, thumb?: image.PixelMap) {
+    this.source = source;
+    this.plan = plan;
+    this.thumb = thumb;
+  }
 }
 export class Pending {
-  constructor(public name: string,public path: string,public original: Size,public orientation: number,public heic: boolean) {}
+  name: string;
+  path: string;
+  original: Size;
+  orientation: number;
+  heic: boolean;
+
+  constructor(name: string, path: string, original: Size, orientation: number, heic: boolean) {
+    this.name = name;
+    this.path = path;
+    this.original = original;
+    this.orientation = orientation;
+    this.heic = heic;
+  }
 }
 export class Caps {
-  constructor(public edge: number,public pixels: number,public input: number,public raw: number,public items: number,public pdf: number) {}
+  edge: number;
+  pixels: number;
+  input: number;
+  raw: number;
+  items: number;
+  pdf: number;
+
+  constructor(edge: number, pixels: number, input: number, raw: number, items: number, pdf: number) {
+    this.edge = edge;
+    this.pixels = pixels;
+    this.input = input;
+    this.raw = raw;
+    this.items = items;
+    this.pdf = pdf;
+  }
   fits(s: Size): boolean { return s.width>0&&s.height>0&&Math.max(s.width,s.height)<=this.edge&&s.area()<=this.pixels; }
   legal(s: Size,factor: number=1): Size {
     const r=Math.min(1,this.edge/Math.max(s.width,s.height),Math.sqrt(this.pixels/s.area()))*factor;
@@ -109,20 +213,57 @@ export class Caps {
   }
 }
 export class Product {
-  constructor(public format: number,public size: Size,public pages: number,public bytes: ArrayBuffer) {}
+  format: number;
+  size: Size;
+  pages: number;
+  bytes: ArrayBuffer;
+
+  constructor(format: number, size: Size, pages: number, bytes: ArrayBuffer) {
+    this.format = format;
+    this.size = size;
+    this.pages = pages;
+    this.bytes = bytes;
+  }
   extension(): string { return this.format===1?'png':this.format===2?'jpg':this.format===3?'webp':this.format===5?'pdf':'rgba'; }
 }
 export class Progress {
-  constructor(public state: number=0,public phase: number=0,public done: number=0,public total: number=0,public failure: number=0) {}
+  state: number;
+  phase: number;
+  done: number;
+  total: number;
+  failure: number;
+
+  constructor(state: number=0, phase: number=0, done: number=0, total: number=0, failure: number=0) {
+    this.state = state;
+    this.phase = phase;
+    this.done = done;
+    this.total = total;
+    this.failure = failure;
+  }
 }
 export class BatchLine {
-  constructor(public source: Source,public outcome: number=0,public error: number=0,public saved: string='') {}
+  source: Source;
+  outcome: number;
+  error: number;
+  saved: string;
+
+  constructor(source: Source, outcome: number=0, error: number=0, saved: string='') {
+    this.source = source;
+    this.outcome = outcome;
+    this.error = error;
+    this.saved = saved;
+  }
 }
-export enum Screen { Home,Editor,Result,Pdf,Batch,Queue,Privacy,About }
-export enum Pick { Single,Pdf,Batch }
+export enum AppScreen { Home,Editor,Result,Pdf,Batch,Queue,Privacy,About }
+export enum PickMode { Single,Pdf,Batch }
 export enum Tool { Mask='遮挡',Water='水印',Compress='压缩',Format='格式',Hidden='隐藏信息' }
 export class CoreError extends Error {
-  constructor(public status: number){super(errorText(status));}
+  status: number;
+
+  constructor(status: number) {
+    super(errorText(status));
+    this.status = status;
+  }
 }
 export function errorText(code: number): string {
   if (code===3) return '有任务正在运行，请稍后重试。';

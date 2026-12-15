@@ -4,51 +4,51 @@ import { Palette, light, darkPalette, scenarios, Scenario } from '../Design';
 import { EditorScreen, HiddenPanel, PlanPanel } from '../Editor';
 import { Store } from '../Store';
 import { Platform } from '../Platform';
-import { BatchLine, Page, Paper, Pick, Plan, Screen, Source, Pending, Tool, bytesLabel, errorText } from '../Domain';
+import { AppScreen, BatchLine, Paper, PickMode, Plan, Size, Source, Pending, Tool, bytesLabel, errorText } from '../Domain';
 
 @Entry
 @Component
 struct Index {
   @State model: Store = new Store();
-  @StorageLink('foreground') @Watch('visibility') foreground: boolean=true;
+  @StorageLink('foreground') @Watch('handleForeground') foreground: boolean=true;
   @StorageLink('darkMode') dark: boolean=false;
   @State prompt: string='';
   @State licenseText: string='';
   @State batchTool: Tool=Tool.Water;
-  @State preview?:image.PixelMap;
+  @State preview: image.PixelMap | undefined = undefined;
   @State full:boolean=false;
   private palette():Palette {return this.dark?darkPalette():light;}
   aboutToAppear():void{
     const context=this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.model.start(new Platform(context));
   }
-  private visibility():void{this.model.setForeground(this.foreground);}
+  private handleForeground():void{this.model.setForeground(this.foreground);}
   onBackPress():boolean{
     if(this.prompt||this.full){this.prompt='';this.full=false;return true;}
-    if(this.model.screen===Screen.Home)return false;
+    if(this.model.screen===AppScreen.Home)return false;
     this.back();return true;
   }
   private back():void{
     if(this.model.busy){
-      if(this.model.screen===Screen.Queue)this.prompt='cancel';
+      if(this.model.screen===AppScreen.Queue)this.prompt='cancel';
       else this.model.cancel();
       return;
     }
-    if(this.model.screen===Screen.Editor){const page=!!this.model.pageKey;this.model.releaseEditor();this.model.go(page?Screen.Pdf:Screen.Home);}
-    else if(this.model.screen===Screen.Result)this.model.go(this.model.origin);
-    else if(this.model.screen===Screen.Queue)this.model.go(Screen.Batch);
-    else this.model.go(Screen.Home);
+    if(this.model.screen===AppScreen.Editor){const page=!!this.model.pageKey;this.model.releaseEditor();this.model.go(page?AppScreen.Pdf:AppScreen.Home);}
+    else if(this.model.screen===AppScreen.Result)this.model.go(this.model.origin);
+    else if(this.model.screen===AppScreen.Queue)this.model.go(AppScreen.Batch);
+    else this.model.go(AppScreen.Home);
   }
-  private select(mode:Pick,scenario?:Scenario):void{this.model.mode=mode;this.model.scenario=scenario;this.prompt='picker';}
+  private select(mode:PickMode,scenario?:Scenario):void{this.model.mode=mode;this.model.scenario=scenario;this.prompt='picker';}
   private title():string{
     switch(this.model.screen){
-      case Screen.Home:return '晚宁共创计划';
-      case Screen.Editor:return '图片工作台';
-      case Screen.Pdf:return '图片转 PDF';
-      case Screen.Batch:return '批量处理';
-      case Screen.Queue:return '任务队列';
-      case Screen.About:return '关于';
-      case Screen.Privacy:return '隐私承诺';
+      case AppScreen.Home:return '晚宁共创计划';
+      case AppScreen.Editor:return '图片工作台';
+      case AppScreen.Pdf:return '图片转 PDF';
+      case AppScreen.Batch:return '批量处理';
+      case AppScreen.Queue:return '任务队列';
+      case AppScreen.About:return '关于';
+      case AppScreen.Privacy:return '隐私承诺';
       default:return '结果';
     }
   }
@@ -76,15 +76,15 @@ struct Index {
   }
   @Builder header(){
     Row({space:4}){
-      if(this.model.screen===Screen.Home){
+      if(this.model.screen===AppScreen.Home){
         Image($rawfile('runtime/samples/brand.png')).width(36).height(36).accessibilityLevel('no')
       }else{
         Button('‹').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
           .accessibilityText('返回').onClick(()=>this.back())
       }
       Text(this.title()).fontWeight(FontWeight.Bold).fontColor(this.palette().text).layoutWeight(1)
-      if(this.model.screen===Screen.Home){this.action('关于',()=>this.model.go(Screen.About))}
-      if(this.model.screen===Screen.Editor){
+      if(this.model.screen===AppScreen.Home){this.action('关于',()=>this.model.go(AppScreen.About))}
+      if(this.model.screen===AppScreen.Editor){
         Button('↶').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
           .accessibilityText('撤销').enabled(this.model.canUndo&&!this.model.busy).onClick(()=>this.model.step(true))
         Button('↷').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
@@ -107,7 +107,7 @@ struct Index {
   }
   @Builder home(){
     Text('隐私文档').fontSize(38).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
-    this.action('离线处理 · 无广告 · 无需账号',()=>this.model.go(Screen.Privacy))
+    this.action('离线处理 · 无广告 · 无需账号',()=>this.model.go(AppScreen.Privacy))
     Row({space:8}){
       Column({space:7}){
         Image($rawfile('runtime/icons/image.png')).width(38).height(38).padding(6).borderRadius(9).backgroundColor('#486881').accessibilityLevel('no')
@@ -117,11 +117,11 @@ struct Index {
       Image($rawfile('runtime/samples/document.png')).width('39%').aspectRatio(4/3)
         .objectFit(ImageFit.Contain).borderRadius(11).rotate({angle:4}).accessibilityLevel('no')
     }.width('100%').constraintSize({minHeight:148}).padding(16).borderRadius(23).backgroundColor(this.palette().accent)
-      .onClick(()=>this.select(Pick.Single)).accessibilityDescription('选择图片')
+      .onClick(()=>this.select(PickMode.Single)).accessibilityDescription('选择图片')
     Row({space:10}){
       this.tile('图片转 PDF','多图合并与排序','pdf',()=>this.model.newPdf())
       this.tile('批量处理','多张图片统一处理','batch',()=>{
-        this.model.batchSources=[];this.model.batchPlan=new Plan();this.model.go(Screen.Batch);this.select(Pick.Batch);
+        this.model.batchSources=[];this.model.batchPlan=new Plan();this.model.go(AppScreen.Batch);this.select(PickMode.Batch);
       })
     }.width('100%')
     Text('场景预设').fontSize(19).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
@@ -134,7 +134,7 @@ struct Index {
     }.width('100%').padding(10).borderRadius(14).backgroundColor(this.palette().surface).onClick(()=>this.model.sample())
       .accessibilityDescription('试试示例图片')
   }
-  @Builder preset(s:Scenario,icon:string){this.tile(s.name,s.description,icon,()=>this.select(Pick.Single,s));}
+  @Builder preset(s:Scenario,icon:string){this.tile(s.name,s.description,icon,()=>this.select(PickMode.Single,s));}
   @Builder pageCell(i:number){
     Column({space:5}){
       Stack(){
@@ -167,7 +167,7 @@ struct Index {
   @Builder pdf(){
     Text('图片转 PDF').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
     Text('每张图一页，等比居中，不裁切。').fontColor(this.palette().muted)
-    this.action('添加图片',()=>this.select(Pick.Pdf),false,!this.model.busy)
+    this.action('添加图片',()=>this.select(PickMode.Pdf),false,!this.model.busy)
     if(!this.model.pages.length){Text('还没有选择图片。').fontColor(this.palette().muted)}
     ForEach(this.rows(),(index:number)=>{
       Row({space:8}){
@@ -192,7 +192,7 @@ struct Index {
   @Builder batch(){
     Text('批量处理').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
     Text('为多张图片设置统一方案，逐张处理与交付。').fontColor(this.palette().muted)
-    this.action('选择图片',()=>this.select(Pick.Batch))
+    this.action('选择图片',()=>this.select(PickMode.Batch))
     if(!this.model.batchSources.length){Text('还没有选图。').fontColor(this.palette().muted)}
     ForEach(this.model.batchSources,(s:Source)=>{
       Row(){Text(s.name).layoutWeight(1).fontColor(this.palette().text)
@@ -268,7 +268,7 @@ struct Index {
         this.action('保存副本',()=>this.model.save(),true,!this.model.saved&&!this.model.busy)
         this.action('系统分享',()=>this.model.share(),false,!this.model.busy)
         this.action('返回修改',()=>this.model.go(this.model.origin))
-        this.action('处理下一张',()=>{this.model.releaseEditor();this.select(Pick.Single);})
+        this.action('处理下一张',()=>{this.model.releaseEditor();this.select(PickMode.Single);})
       }
       Text('原始图片未被修改。').fontColor(this.palette().muted)
     }
@@ -282,7 +282,7 @@ struct Index {
   @Builder about(){
     Text('关于隐私文档').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
     Text('晚宁共创计划 #003 · 客户端候选 0.1.0 · Rust 内核 0.1.0 · ABI 1.0').fontColor(this.palette().muted)
-    this.action('隐私声明（离线）',()=>this.model.go(Screen.Privacy))
+    this.action('隐私声明（离线）',()=>this.model.go(AppScreen.Privacy))
     this.action('开源内核与许可证（离线）',()=>this.licenses())
     this.action('反馈与建议',()=>{this.prompt='feedback';})
     Text('晚风轻起 · 宁静致远').fontColor(this.palette().warm)
@@ -343,17 +343,17 @@ struct Index {
       .backgroundColor(this.palette().surface).borderRadius(20).border({width:1,color:this.palette().border})
   }
   @Builder content(){
-    if(this.model.screen===Screen.Editor){EditorScreen({store:this.model,palette:this.palette()})}
+    if(this.model.screen===AppScreen.Editor){EditorScreen({store:this.model,palette:this.palette()})}
     else{
       Scroll(){
         Column({space:12}){
-          if(this.model.screen===Screen.Home){this.home()}
-          else if(this.model.screen===Screen.Privacy){this.privacy()}
-          else if(this.model.screen===Screen.About){this.about()}
-          else if(this.model.screen===Screen.Pdf){this.pdf()}
-          else if(this.model.screen===Screen.Batch){this.batch()}
-          else if(this.model.screen===Screen.Queue){this.queue()}
-          else if(this.model.screen===Screen.Result){this.result()}
+          if(this.model.screen===AppScreen.Home){this.home()}
+          else if(this.model.screen===AppScreen.Privacy){this.privacy()}
+          else if(this.model.screen===AppScreen.About){this.about()}
+          else if(this.model.screen===AppScreen.Pdf){this.pdf()}
+          else if(this.model.screen===AppScreen.Batch){this.batch()}
+          else if(this.model.screen===AppScreen.Queue){this.queue()}
+          else if(this.model.screen===AppScreen.Result){this.result()}
         }.alignItems(HorizontalAlign.Start).width('100%').padding(16)
       }.layoutWeight(1).width('100%')
     }
@@ -365,7 +365,7 @@ struct Index {
         if(!this.foreground){
           Text('预览已隐藏').fontColor(this.palette().muted).textAlign(TextAlign.Center).layoutWeight(1).width('100%')
         }else{this.content()}
-        if(this.model.busy&&this.model.screen!==Screen.Queue){
+        if(this.model.busy&&this.model.screen!==AppScreen.Queue){
           Row({space:8}){LoadingProgress().width(25).height(25)
             Text('处理中 '+this.model.progress.done+' / '+this.model.progress.total).fontColor(this.palette().text).layoutWeight(1)
             this.action('取消',()=>this.model.cancel())

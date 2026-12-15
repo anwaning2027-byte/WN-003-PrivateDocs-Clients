@@ -1,6 +1,6 @@
 # C3 · HarmonyOS NEXT 构建准备与验证
 
-更新于 2026-12-15。当前交付是 HarmonyOS NEXT 源码、主机测试和 Rust 静态归档。已核验官方 Linux CLI 包、包内许可及流式解压体积，已实测私有标准 Linux Runner。暂无符合条件且已授权的独立 Linux 主机，HAP 尚未生成。
+这份报告保存 2026-12-15 启用独立 Linux 主机前的容量评估和源码核验。商业 SDK 构建、未签名 HAP 和独立读回结果收录在 [HarmonyOS NEXT 构建验收](C3-HARMONY-HAP.md)。
 
 ## 基线与实现
 

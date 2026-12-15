@@ -27,7 +27,21 @@ export function darkPalette(): Palette {
 }
 export const canvasColor: string = "#30353C";
 export class Scenario {
-  constructor(public id: string, public name: string, public description: string, public format: string, public tool: string, public text: string) {}
+  id: string;
+  name: string;
+  description: string;
+  format: string;
+  tool: string;
+  text: string;
+
+  constructor(id: string, name: string, description: string, format: string, tool: string, text: string) {
+    this.id = id;
+    this.name = name;
+    this.description = description;
+    this.format = format;
+    this.tool = tool;
+    this.text = text;
+  }
 }
 export const scenarios: Scenario[] = [
   new Scenario("id", "证件提交", "用途水印 · JPG", "jpeg", "watermark", "仅限证件提交"),

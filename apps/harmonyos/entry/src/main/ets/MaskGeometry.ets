@@ -8,7 +8,13 @@ export function edgeAnchor(r: RectPx, edge: string, horizontal: boolean): number
 }
 
 export class MaskTarget {
-  constructor(public index: number, public edge: string) {}
+  index: number;
+  edge: string;
+
+  constructor(index: number, edge: string) {
+    this.index = index;
+    this.edge = edge;
+  }
 }
 
 export function hitMask(regions: Region[], selected: number, x: number, y: number, scale: number): MaskTarget | undefined {

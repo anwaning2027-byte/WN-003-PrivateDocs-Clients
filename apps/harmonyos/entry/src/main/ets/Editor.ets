@@ -1,5 +1,5 @@
 import { Palette, canvasColor } from './Design';
-import { Encoding, Effect, Mark, Plan, RectPx, Region, Size, Target, Tool, civilDate } from './Domain';
+import { AppScreen, Encoding, Effect, Mark, Plan, RectPx, Region, Size, Target, Tool, civilDate } from './Domain';
 import { Store } from './Store';
 import { changeMask, edgeAnchor, hitMask, maskHandles, MaskTarget } from './MaskGeometry';
 
@@ -254,10 +254,10 @@ export struct EditorScreen {
   @State panX:number=0;
   @State panY:number=0;
   @State canvasWidth:number=340;
-  @State ghost?:RectPx;
+  @State ghost: RectPx | undefined = undefined;
   @State canvasOwnsTouch:boolean=false;
   private fingers:number[]=[];
-  private mask?:MaskTarget;
+  private activeMask?:MaskTarget;
   private startRect?:RectPx;
   private startPlan?:Plan;
   private startSource?:string;
@@ -275,39 +275,39 @@ export struct EditorScreen {
   private sourceSize():Size {
     return this.store.source?.size??new Size(1200,900);
   }
-  private scale():number {
+  private canvasScale():number {
     const s=this.sourceSize();
     return Math.min(this.canvasWidth/s.width,300/s.height)*this.zoom;
   }
   private left():number {
-    return (this.canvasWidth-this.sourceSize().width*this.scale())/2+this.panX;
+    return (this.canvasWidth-this.sourceSize().width*this.canvasScale())/2+this.panX;
   }
   private top():number {
-    return (310-this.sourceSize().height*this.scale())/2+this.panY;
+    return (310-this.sourceSize().height*this.canvasScale())/2+this.panY;
   }
   private rect(index:number):RectPx {
     return index===this.selected&&this.ghost?this.ghost:(this.store.plan.regions[index]?.rect??new RectPx(0,0,1,1));
   }
   private resetTouch():void {
     this.canvasOwnsTouch=false; this.fingers=[]; this.multi=false;
-    this.ghost=undefined; this.mask=undefined; this.startRect=undefined;
+    this.ghost=undefined; this.activeMask=undefined; this.startRect=undefined;
     this.startPlan=undefined; this.startSource=undefined;
     this.pinchA=-1; this.pinchB=-1;
   }
   private startTouch(point:TouchObject):void {
-    this.startX=point.x; this.startY=point.y; this.startScale=this.scale();
+    this.startX=point.x; this.startY=point.y; this.startScale=this.canvasScale();
     this.baseX=this.panX; this.baseY=this.panY;
     if(this.store.tool===Tool.Mask&&!this.store.originalVisible&&!this.store.busy&&this.store.source) {
-      this.mask=hitMask(this.store.plan.regions,this.selected,(point.x-this.left())/this.startScale,
+      this.activeMask=hitMask(this.store.plan.regions,this.selected,(point.x-this.left())/this.startScale,
         (point.y-this.top())/this.startScale,this.startScale);
-      if(this.mask) {
-        this.selected=this.mask.index;
+      if(this.activeMask) {
+        this.selected=this.activeMask.index;
         const region=this.store.plan.regions[this.selected];
         this.shape=region.effect.kind; this.startRect=region.rect;
         this.startPlan=this.store.plan; this.startSource=this.store.source.path;
       }
     }
-    this.canvasOwnsTouch=this.mask!==undefined||this.zoom>1;
+    this.canvasOwnsTouch=this.activeMask!==undefined||this.zoom>1;
   }
   private pinch(a:TouchObject,b:TouchObject,begin:boolean):void {
     const x=(a.x+b.x)/2, y=(a.y+b.y)/2;
@@ -326,22 +326,22 @@ export struct EditorScreen {
   }
   private drag(point:TouchObject):void {
     const dx=point.x-this.startX, dy=point.y-this.startY;
-    if(this.mask&&this.startRect) {
+    if(this.activeMask&&this.startRect) {
       if(this.ghost||Math.hypot(dx,dy)>=3) {
-        this.ghost=changeMask(this.startRect,this.sourceSize(),this.mask.edge,dx,dy,this.startScale);
+        this.ghost=changeMask(this.startRect,this.sourceSize(),this.activeMask.edge,dx,dy,this.startScale);
       }
     } else if(this.canvasOwnsTouch&&this.zoom>1) {
       this.panX=this.baseX+dx; this.panY=this.baseY+dy;
     }
   }
   private finish(point:TouchObject):void {
-    if(this.multi||!this.mask||!this.startRect||this.store.plan!==this.startPlan||
+    if(this.multi||!this.activeMask||!this.startRect||this.store.plan!==this.startPlan||
       this.store.source?.path!==this.startSource||!this.store.foreground||this.store.busy||this.store.originalVisible||this.store.tool!==Tool.Mask)return;
     this.drag(point);
     const r=this.ghost, before=this.startRect;
     if(r&&(r.left!==before.left||r.top!==before.top||r.right!==before.right||r.bottom!==before.bottom)) {
       const plan=this.store.plan.clone();
-      plan.regions[this.mask.index].rect=r;
+      plan.regions[this.activeMask.index].rect=r;
       this.store.edit(plan);
     }
   }
@@ -355,7 +355,7 @@ export struct EditorScreen {
       if(this.fingers.length>=2&&!this.multi) {
         const a=event.touches.find(p=>p.id===this.fingers[0]);
         const b=event.touches.find(p=>p.id===this.fingers[1]);
-        this.multi=true; this.ghost=undefined; this.mask=undefined;
+        this.multi=true; this.ghost=undefined; this.activeMask=undefined;
         if(a&&b)this.pinch(a,b,true);
       } else if(wasEmpty&&this.fingers.length===1&&event.changedTouches.length>0) {
         this.startTouch(event.changedTouches[0]);
@@ -397,13 +397,13 @@ export struct EditorScreen {
     this.store.edit(p);
   }
   @Builder region(i:number){
-    Rect().width((this.rect(i).right-this.rect(i).left)*this.scale()).height((this.rect(i).bottom-this.rect(i).top)*this.scale())
+    Rect().width((this.rect(i).right-this.rect(i).left)*this.canvasScale()).height((this.rect(i).bottom-this.rect(i).top)*this.canvasScale())
       .fill(Color.Transparent).stroke(i===this.selected?this.palette.warm:Color.White).strokeWidth(2)
-      .position({x:this.rect(i).left*this.scale(),y:this.rect(i).top*this.scale()})
+      .position({x:this.rect(i).left*this.canvasScale(),y:this.rect(i).top*this.canvasScale()})
     if(this.selected===i){
       ForEach(maskHandles,(edge:string)=>{
-        Circle().width(10).height(10).fill(this.palette.warm)
-          .position({x:edgeAnchor(this.rect(i),edge,true)*this.scale()-5,y:edgeAnchor(this.rect(i),edge,false)*this.scale()-5})
+        Blank().width(10).height(10).backgroundColor(this.palette.warm).borderRadius(5)
+          .position({x:edgeAnchor(this.rect(i),edge,true)*this.canvasScale()-5,y:edgeAnchor(this.rect(i),edge,false)*this.canvasScale()-5})
           .accessibilityLevel('no')
       })
     }
@@ -418,7 +418,7 @@ export struct EditorScreen {
         if(!this.store.originalVisible&&this.store.tool===Tool.Mask){
           ForEach(this.store.plan.regions,(_r:Region,i:number)=>{this.region(i);},(_r:Region,i:number)=>String(i))
         }
-      }.width(this.sourceSize().width*this.scale()).height(this.sourceSize().height*this.scale())
+      }.width(this.sourceSize().width*this.canvasScale()).height(this.sourceSize().height*this.canvasScale())
         .position({x:this.left(),y:this.top()}).hitTestBehavior(HitTestMode.None)
     }.width('100%').height(310).borderRadius(16).backgroundColor(canvasColor).clip(true)
       .onAreaChange((_old:Area,next:Area)=>{this.canvasWidth=Number(next.width)||340;})
@@ -498,7 +498,7 @@ export struct EditorScreen {
             Column(){Image(this.store.before).height(120).objectFit(ImageFit.Contain);Text('处理前')}.layoutWeight(1)
             Column(){Image(this.store.after).height(120).objectFit(ImageFit.Contain);Text('编码结果')}.layoutWeight(1)
           }
-          Button('使用这份结果').onClick(()=>this.store.go(Screen.Result))
+          Button('使用这份结果').onClick(()=>this.store.go(AppScreen.Result))
         }
       }.alignItems(HorizontalAlign.Start).width('100%').padding(12)
     }.layoutWeight(1).width('100%').enableScrollInteraction(!this.canvasOwnsTouch)

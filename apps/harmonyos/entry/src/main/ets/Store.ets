@@ -1,13 +1,13 @@
 import { image } from '@kit.ImageKit';
-import { BatchLine, Caps, CoreError, Encoding, Page, Paper, PdfPagePlan, PdfPlan, Pending, Pick,
-  Plan, Product, Progress, Screen, Source, Tool, Mark, civilDate, errorText } from './Domain';
+import { BatchLine, Caps, CoreError, Encoding, Page, Paper, PdfPagePlan, PdfPlan, Pending, PickMode,
+  Plan, Product, Progress, AppScreen, Source, Target, Tool, Mark, civilDate, errorText } from './Domain';
 import { Kernel } from './Kernel';
 import { Platform } from './Platform';
 import { Scenario } from './Design';
 
 @Observed
 export class Store {
-  screen:Screen=Screen.Home;
+  screen:AppScreen=AppScreen.Home;
   tool:Tool=Tool.Mask;
   cap?:Caps;
   plan:Plan=new Plan();
@@ -26,7 +26,7 @@ export class Store {
   notice:string='';
   busy:boolean=false;
   progress:Progress=new Progress();
-  mode:Pick=Pick.Single;
+  mode:PickMode=PickMode.Single;
   scenario?:Scenario;
   pending:Pending[]=[];
   pages:Page[]=[];
@@ -42,7 +42,7 @@ export class Store {
   ratioCompare:boolean=false;
   targetFailed:boolean=false;
   pageKey:string='';
-  origin:Screen=Screen.Editor;
+  origin:AppScreen=AppScreen.Editor;
   canUndo:boolean=false;
   canRedo:boolean=false;
   foreground:boolean=true;
@@ -74,7 +74,7 @@ export class Store {
     }
     finally{clearInterval(timer);this.busy=false;this.job='0';}
   }
-  go(screen:Screen):void{this.originalVisible=false;this.screen=screen;}
+  go(screen:AppScreen):void{this.originalVisible=false;this.screen=screen;}
   setForeground(foreground:boolean):void{
     this.foreground=foreground;this.originalVisible=false;
     if(!foreground&&this.busy&&this.job!=='0')this.cancel();
@@ -85,17 +85,17 @@ export class Store {
     const cap=this.cap,p=this.platform;
     if(!cap||!p)return;
     await this.guard(async()=>{
-      const remain=cap.items-(this.mode===Pick.Pdf?this.pages.length:this.mode===Pick.Batch?this.batchSources.length:0);
+      const remain=cap.items-(this.mode===PickMode.Pdf?this.pages.length:this.mode===PickMode.Batch?this.batchSources.length:0);
       if(remain<1)throw new CoreError(22);
-      const uris=await p.choose(photo,this.mode!==Pick.Single,remain);
+      const uris=await p.choose(photo,this.mode!==PickMode.Single,remain);
       if(!uris.length)return;
-      const count=this.mode===Pick.Single?1:remain;
+      const count=this.mode===PickMode.Single?1:remain;
       if(uris.length>count)throw new CoreError(22);
       const items:Pending[]=[], rejected:string[]=[];
       for(let i=0;i<uris.length;i++){
         try{items.push(await p.pick(uris[i],'所选图片 '+(i+1),cap));}
         catch(e){
-          if(this.mode===Pick.Single)throw e;
+          if(this.mode===PickMode.Single)throw e as Error;
           rejected.push('第 '+(i+1)+' 项：'+(e instanceof CoreError?errorText(e.status):'无法读取文件。'));
         }
       }
@@ -107,7 +107,7 @@ export class Store {
   async sample():Promise<void>{
     if(!this.cap||!this.platform)return;
     const p=this.platform,cap=this.cap;
-    this.mode=Pick.Single;this.scenario=undefined;
+    this.mode=PickMode.Single;this.scenario=undefined;
     await this.guard(async()=>{await this.accept([await p.sample('document',cap)],0);});
   }
   async approveImport(factor:number):Promise<void>{
@@ -122,28 +122,28 @@ export class Store {
     for(let i=0;i<items.length;i++){
       const item=items[i];
       if(this.cancelEarly)throw new CoreError(28);
-      const adapted=await p.ingest(item,cap.fits(item.original)?undefined:cap.legal(item.original,factor),cap,this.mode!==Pick.Single)
+      const adapted=await p.ingest(item,cap.fits(item.original)?undefined:cap.legal(item.original,factor),cap,this.mode!==PickMode.Single)
         .catch((e: Error)=>{
-          if(this.mode===Pick.Single||e instanceof CoreError&&e.status===28)throw e;
+          if(this.mode===PickMode.Single||e instanceof CoreError&&e.status===28)throw e as Error;
           rejected.push('第 '+(i+1)+' 项：'+(e instanceof CoreError?errorText(e.status):'无法读取文件。'));
           return undefined;
         });
       if(adapted===undefined)continue;
-      if(this.mode===Pick.Single){
+      if(this.mode===PickMode.Single){
         const first=new Plan();
         first.encoding=new Encoding(this.scenario?.format??(adapted.source.alpha?'png':'jpeg'));
         if(this.scenario?.text){first.watermark=new Mark(this.scenario.text);first.watermark.date=civilDate();}
         await this.install(adapted.source,adapted.session,adapted.thumbnail,first);
-      }else if(this.mode===Pick.Pdf){
+      }else if(this.mode===PickMode.Pdf){
         Kernel.release(adapted.session);
         const plan=new Plan();plan.encoding=new Encoding('png');
         this.pages=this.pages.concat(new Page(adapted.source,plan,adapted.thumbnail));
-        this.go(Screen.Pdf);
+        this.go(AppScreen.Pdf);
       }else{
         Kernel.release(adapted.session);
         await adapted.thumbnail.release();
         this.batchSources=this.batchSources.concat(adapted.source);
-        this.go(Screen.Batch);
+        this.go(AppScreen.Batch);
       }
     }
     if(rejected.length>0)this.reportRejected(rejected);
@@ -152,20 +152,24 @@ export class Store {
     this.notice='有 '+rejected.length+' 张图片未导入。\n'+rejected.slice(0,3).join('\n');
   }
   private async install(s:Source,id:string,thumb:image.PixelMap,plan:Plan):Promise<void>{
-    try{await Kernel.edit(id,plan,true);}catch(e){Kernel.release(id);await thumb.release();throw e;}
+    try{await Kernel.edit(id,plan,true);}catch(e){Kernel.release(id);await thumb.release();throw e as Error;}
     this.source=s;this.session=id;this.original=thumb;this.preview=thumb;this.plan=plan;
     this.past=[];this.future=[];this.canUndo=false;this.canRedo=false;this.clearCache();
     this.tool=plan.watermark?Tool.Water:Tool.Mask;
-    if(this.foreground){this.go(Screen.Editor);await this.refresh();}
+    if(this.foreground){this.go(AppScreen.Editor);await this.refresh();}
   }
   private clearCache():void{
     this.cached='';this.ratioConsent='';
     this.before?.release();this.after?.release();this.before=undefined;this.after=undefined;
   }
+  private releasePreview():void{
+    if(this.preview!==this.original)this.preview?.release();
+    this.preview=undefined;
+  }
   releaseEditor():void{
     Kernel.release(this.session);this.session='0';
-    if(this.preview!==this.original)this.preview?.release();
-    this.original?.release();this.preview=undefined;this.original=undefined;
+    this.releasePreview();
+    this.original?.release();this.original=undefined;
     this.source=undefined;this.pageKey='';this.originalVisible=false;this.result=undefined;
     this.resultMap?.release();this.resultMap=undefined;this.clearCache();
   }
@@ -176,7 +180,7 @@ export class Store {
       this.releaseEditor();
       const session=await Kernel.open(await p.fileBytes(page.source.path,cap.input));
       let thumbnail:image.PixelMap;
-      try{thumbnail=await Kernel.original(session);}catch(e){Kernel.release(session);throw e;}
+      try{thumbnail=await Kernel.original(session);}catch(e){Kernel.release(session);throw e as Error;}
       this.pageKey=page.source.path;
       await this.install(page.source,session,thumbnail,page.plan.clone());
     });
@@ -189,7 +193,7 @@ export class Store {
     });
     if(this.preview===this.original)this.original=undefined;
     this.preview=undefined;
-    this.releaseEditor();this.go(Screen.Pdf);
+    this.releaseEditor();this.go(AppScreen.Pdf);
   }
   async edit(next:Plan):Promise<void>{
     if(JSON.stringify(this.plan)===JSON.stringify(next))return;
@@ -213,8 +217,7 @@ export class Store {
     });
   }
   private async refresh():Promise<void>{
-    if(this.preview!==this.original)this.preview?.release();
-    this.preview=undefined;
+    this.releasePreview();
     const draft=this.plan.clone();
     draft.target=undefined;draft.output_size=undefined;draft.encoding=new Encoding('png');
     const j=Kernel.check(await Kernel.call(18,this.session,2,960,0,Kernel.encode(JSON.stringify(draft)))).fields[1];
@@ -222,7 +225,7 @@ export class Store {
     try{
       Kernel.check(await Kernel.call(10,j));
       const next=await Kernel.pixel(await Kernel.read(j));
-      if(this.preview!==this.original)this.preview?.release();
+      this.releasePreview();
       this.preview=next;
     }finally{Kernel.release(j);this.job='0';}
   }
@@ -245,9 +248,9 @@ export class Store {
   }
   newPdf():void{
     this.pages.forEach(p=>p.thumb?.release());this.removed?.thumb?.release();this.removed=undefined;
-    this.pages=[];this.paper=new Paper();this.go(Screen.Pdf);
+    this.pages=[];this.paper=new Paper();this.go(AppScreen.Pdf);
   }
-  private async showProduct(product:Product,origin:Screen):Promise<void>{
+  private async showProduct(product:Product,origin:AppScreen):Promise<void>{
     this.resultMap?.release();this.resultMap=undefined;
     this.result=product;this.resultPage=0;this.saved=false;this.shared=false;this.origin=origin;
     try {
@@ -261,7 +264,7 @@ export class Store {
       this.ratioPending=true;this.ratioCompare=compare;return;
     }
     if(approve)this.ratioConsent=stamp;
-    if(this.result&&this.cached===stamp){if(!compare)this.go(Screen.Result);return;}
+    if(this.result&&this.cached===stamp){if(!compare)this.go(AppScreen.Result);return;}
     await this.guard(async()=>{
       const j=await Kernel.prepare(this.session,compare?3:1);
       this.bind(j);
@@ -272,9 +275,9 @@ export class Store {
           this.before=await Kernel.pixel(await Kernel.read(j,1));
           this.after=await Kernel.pixel(await Kernel.read(j,2));
         }
-        await this.showProduct(result,Screen.Editor);
+        await this.showProduct(result,AppScreen.Editor);
         this.cached=stamp;
-        if(!compare&&this.foreground)this.go(Screen.Result);
+        if(!compare&&this.foreground)this.go(AppScreen.Result);
       }finally{Kernel.release(j);this.job='0';}
     });
   }
@@ -299,8 +302,8 @@ export class Store {
           const page=completed<this.pages.length&&![28,30,36].includes(code)?'第 '+(completed+1)+' 页：':'';
           throw new Error(page+errorText(code)+' 整份 PDF 未交付。');
         }
-        await this.showProduct(await Kernel.read(j),Screen.Pdf);
-        if(this.foreground)this.go(Screen.Result);
+        await this.showProduct(await Kernel.read(j),AppScreen.Pdf);
+        if(this.foreground)this.go(AppScreen.Result);
       }finally{Kernel.release(j);this.job='0';}
     });
   }
@@ -342,7 +345,7 @@ export class Store {
       if(!retry)this.lines=list.map(s=>new BatchLine(s));
       const dest=await p.outputFolder(folder);
       const j=Kernel.check(await Kernel.call(9,'0',list.length,0,0,Kernel.encode(JSON.stringify(plan)))).fields[1];
-      this.bind(j);this.go(Screen.Queue);
+      this.bind(j);this.go(AppScreen.Queue);
       try{
         const result=await Kernel.call(12,j,0,0,0,new ArrayBuffer(0),list.map(s=>s.path),dest);
         const code=Kernel.num(result,0);

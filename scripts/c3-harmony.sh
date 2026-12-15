@@ -43,7 +43,17 @@ if ! grep -Eq 'version "21([."]|$)' <<< "$java_version"; then
 fi
 node --version
 ohpm --version
-rustc --version
+archive="$root/artifacts/ohos/arm64-v8a/libwanning_privatedocs.a"
+prebuilt_sha="${HARMONY_PREBUILT_CORE_SHA256:-}"
+if [[ -n "$prebuilt_sha" ]]; then
+  if [[ ! "$prebuilt_sha" =~ ^[a-f0-9]{64}$ ]]; then
+    echo "Expected a lowercase SHA-256 for the supplied Rust archive." >&2
+    exit 2
+  fi
+  printf '%s  %s\n' "$prebuilt_sha" "$archive" | sha256sum --check -
+else
+  rustc --version
+fi
 
 cd "$root/apps/harmonyos"
 hap="$PWD/entry/build/default/outputs/default/entry-default-unsigned.hap"
@@ -58,7 +68,9 @@ if ! grep -Eq '(^|[^0-9.])6\.26\.22([^0-9.]|$)' <<< "$version"; then
   exit 2
 fi
 python3 "$root/scripts/sync_design.py" --check --harmony-runtime
-python3 "$root/scripts/build_core.py" ohos
+if [[ -z "$prebuilt_sha" ]]; then
+  python3 "$root/scripts/build_core.py" ohos
+fi
 python3 "$root/scripts/check_core_archives.py" ohos
 check_disk
 ohpm install --all

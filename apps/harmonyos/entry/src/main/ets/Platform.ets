@@ -12,14 +12,35 @@ import { Kernel } from './Kernel';
 import { orientationValue } from './ImportOrientation';
 
 export class Imported {
-  constructor(public source: Source,public session:string,public thumbnail:image.PixelMap) {}
+  source: Source;
+  session: string;
+  thumbnail: image.PixelMap;
+
+  constructor(source: Source, session: string, thumbnail: image.PixelMap) {
+    this.source = source;
+    this.session = session;
+    this.thumbnail = thumbnail;
+  }
 }
 class DecodedPixels {
-  constructor(public alpha:boolean,public size:Size,public premultiplied:boolean,public bytes?:ArrayBuffer) {}
+  alpha: boolean;
+  size: Size;
+  premultiplied: boolean;
+  bytes?: ArrayBuffer;
+
+  constructor(alpha: boolean, size: Size, premultiplied: boolean, bytes?: ArrayBuffer) {
+    this.alpha = alpha;
+    this.size = size;
+    this.premultiplied = premultiplied;
+    this.bytes = bytes;
+  }
 }
 export class Platform {
   private root: string;
-  constructor(public context:common.UIAbilityContext) {
+  context: common.UIAbilityContext;
+
+  constructor(context: common.UIAbilityContext) {
+    this.context = context;
     this.root=context.cacheDir+'/privatedocs-session';
   }
   async start():Promise<void>{
@@ -48,7 +69,7 @@ export class Platform {
     try{
       return await this.readAuthorized(uri,cap);
     }catch(e){
-      if(e instanceof CoreError)throw e;
+      if(e instanceof CoreError)throw e as Error;
       throw new CoreError(33);
     }
   }
@@ -89,7 +110,7 @@ export class Platform {
       return await this.inspect(path,name,cap);
     }catch(e){
       try{await fs.unlink(path);}catch(_e){}
-      throw e;
+      throw e as Error;
     }
   }
   async sample(name:string,cap:Caps):Promise<Pending>{
@@ -188,7 +209,7 @@ export class Platform {
     }catch(e){
       Kernel.release(session);
       if(file!==p.path){try{await fs.unlink(file);}catch(_e){}}
-      if(e instanceof CoreError)throw e;
+      if(e instanceof CoreError)throw e as Error;
       throw new CoreError(18);
     }
   }

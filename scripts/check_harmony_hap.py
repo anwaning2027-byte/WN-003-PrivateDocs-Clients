@@ -29,6 +29,8 @@ def main():
             raise ValueError("Unexpected HarmonyOS bundle identifier")
         if entry["name"] != "entry" or entry["deviceTypes"] != ["phone"]:
             raise ValueError("Unexpected module or device list")
+        if entry.get("requestPermissions"):
+            raise ValueError("Unexpected application permissions in HAP manifest")
         if "ets/modules.abc" not in names:
             raise ValueError("Compiled ArkTS bytecode is missing")
 
@@ -36,6 +38,11 @@ def main():
         libentry = "libs/arm64-v8a/libentry.so"
         if libentry not in libs or any(not name.startswith("libs/arm64-v8a/") for name in libs):
             raise ValueError("Expected arm64-only shared libraries including libentry.so")
+        for name in libs:
+            with package.open(name) as member:
+                header = member.read(20)
+            if header[:6] != b"\x7fELF\x02\x01" or int.from_bytes(header[18:20], "little") != 183:
+                raise ValueError(f"Expected a 64-bit little-endian AArch64 ELF: {name}")
         with tempfile.TemporaryDirectory(prefix="inspect-hap-", dir=args.hap.resolve().parent) as temp:
             extracted = Path(temp) / "libentry.so"
             extracted.write_bytes(package.read(libentry))
@@ -51,7 +58,7 @@ def main():
     with args.hap.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     print(f"{args.hap}: {args.hap.stat().st_size} bytes; SHA-256 {digest}")
-    print("Verified manifest, ArkTS bytecode and arm64 Node-API ELF. Installation was not tested.")
+    print("Verified manifest (phone, no requested permissions), ArkTS bytecode and arm64 Node-API ELF.")
 
 
 if __name__ == "__main__":
