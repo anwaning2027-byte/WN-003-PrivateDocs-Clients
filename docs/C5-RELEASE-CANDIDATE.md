@@ -15,7 +15,7 @@
 | 平台 | 冻结标识和当前版本 | 可用证据 | 候选构建、签名及未完成项 |
 | --- | --- | --- | --- |
 | Android | `online.anwaning.privatedocs`，0.1.2／3，min API 28，compile／target API 35，arm64-v8a | 所有者在 HarmonyOS 4.2 Android 兼容环境验证过上一版的遮挡移动。C5 调试 APK 已完成官方工具链构建，13 项 JVM 单测、固定测试签名、16 KiB ELF／ZIP 对齐和包内图标读回通过。[Android 构建与验收](C5-ANDROID-DEBUG.md) | 新调试包待真机覆盖安装、启动、桌面图标显示及本地处理复测。正式格式及签名随渠道确定。Google Play 路线需 API 36、AAB、Play App Signing／上传密钥、商店隐私政策及数据安全表；如渠道另有要求，以该渠道为准。 |
-| HarmonyOS NEXT | `online.anwaning.privatedocs.native`，APP ID `6917624484363315056`，0.1.0／1，兼容 API 14，手机／arm64-v8a | C3 实际商业 SDK 构建；C4 调试签名验包和所有者 UI／交互通过。C5 新分层和进程清单引用通过静态检查。 | 获准后用 CLI 26.0.1.450 重建含新图标的测试 HAP，独立验签并在注册真机冒烟；上架候选使用 Release `.app`，由所有者决定官方发布签名路线。DevEco 26.0.0 及以后官方上传流程可按 AGC 签名方式重签，相关凭据及上传是后续授权事项。 |
+| HarmonyOS NEXT | `online.anwaning.privatedocs.native`，APP ID `6917624484363315056`，0.1.0／1，兼容 API 14，手机／arm64-v8a | C4 调试签名及所有者 UI／交互验收已有历史证据。C5 用商业 SDK 26.0.1.130 实际编译 ArkTS、链接 Node-API 并打包新图标，已交付未签名调试 HAP。[鸿蒙构建与验收](C5-HARMONY-DEBUG.md) | 新版调试签名、安装及真机冒烟待验证。上架候选使用 Release `.app`，由所有者决定官方发布签名路线。DevEco 26.0.0 及以后官方上传流程可按 AGC 签名方式重签，相关凭据及上传是后续授权事项。 |
 | iOS | `online.anwaning.privatedocs`，0.1.0／1，最低 iOS 17，iPhone | C2 的 Xcode 16.4 对 arm64 模拟器与 iPhoneOS 均已实际编译和链接；C5 AppIcon 及工程生成一致性通过静态检查。 | 保存源码、模拟器包和历史验证日志。签名、真机和发行按所有者要求延期至 2027 年。届时复核 Xcode／SDK、签名身份、隐私清单、数据声明及 AppIcon 产物。 |
 
 调试身份与正式发行身份分别管理。Android 保留历史专用调试签名用于经批准的测试更新。HarmonyOS C4 调试证书及设备绑定资料留在本机受保护目录。正式发布必须在获准环境中核对实际包名、版本、签名身份、授权范围和包摘要，留存验签记录。 [Google Play 目标 API](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en-en) · [Android 16 KiB 支持](https://developer.android.com/guide/practices/page-sizes) · [华为发布签名指引](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/ide-publish-app/) · [Apple 隐私元数据](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/)
@@ -30,7 +30,7 @@
 
 1. 确认正式版本和渠道，按渠道核对最小系统支持、构建号递增、隐私声明、数据申报、分类／年龄评级、开发者资质与备案。工信部通知涉及在境内从事互联网信息服务的 APP；本软件的实际适用范围和国内渠道材料由所有者与平台确认。当前华为开发者实名认证已有所有者确认，APP 备案及类别资质状态未核实。 [工信部 APP 备案通知](https://www.miit.gov.cn/zwgk/zcwj/wjfb/tz/art/2023/art_920db564162e4312916a01bed6540ad8.html) · [华为发布资料](https://developer.huawei.com/consumer/cn/doc/app/agc-help-release-app-guide-0000002287176372/) · [Play 数据安全](https://support.google.com/googleplay/android-developer/answer/10144311)
 2. 官网隐私声明和项目页可访问，当前仍是开发阶段内容。发布前需由所有者核对最终名称、三端标识、临时文件说明、政策入口和备案适用性。应用内离线文案遵循现有设计基线。 [简介和隐私声明草案](C5-STORE-LISTING.md)
-3. Android 已交付含新图标的签名调试包，待真机核对覆盖安装、图标显示和基本离线流程。HarmonyOS 新包仍须完成实际资源编译、验签、安装和真机冒烟。正式截图来自实际运行的新包。
+3. Android 已交付含新图标的签名调试包，待真机核对覆盖安装、图标显示和基本离线流程。HarmonyOS 已交付含新图标的未签名 HAP，仍须完成调试签名、验签、安装和真机冒烟。正式截图来自实际运行的新包。
 4. C4 的真机隐私输出证据仍应逐项补齐，尤其是遮挡像素、元数据、PDF、批量与取消。主机回归与签名校验各自保留结果。 [设备验收矩阵](C4-HARMONYOS-DEVICE-TEST.md)
 5. iOS 有历史编译及链接证据，按 2027 年安排保留签名和实机事项。WN-INFRA-001 在 C5 收口之后单独启动。
 
@@ -39,6 +39,6 @@
 | 工作 | 预计时长和支出 | 必要性 |
 | --- | --- | --- |
 | Android 标准 GitHub Actions 一轮调试编译 | 所有者已批准并确认免费额度或禁止超额付费。获准的一轮已完成，用时 6 分 33 秒。[实际运行](C5-ANDROID-DEBUG.md) | AAPT2 资源打包、测试签名和 APK 图标已核验。真机覆盖安装与正式发版构建待后续验收及发行决策。 |
-| HarmonyOS 商业 SDK Linux | 优先复用可授权使用的独立 Linux 环境。使用历史同规格 DigitalOcean 时预计 1–2 小时，基础算力 $0.07143/小时，2 小时约 $0.143，税费另计。 | 验证分层图标合成和产物资源引用，准备更新版 HAP 与 Release `.app` 的构建路径。 |
+| HarmonyOS 商业 SDK Linux | 使用所有者提供的独立 Linux 主机。主机自启动至 HAP 和证据包校验约 1 小时 14 分，Hvigor 实际用时 29.190 秒。实例计费以所有者最终停止资源计费的时间为准。[实际构建与占用](C5-HARMONY-DEBUG.md) | 已验证未签名 HAP 及其分层图标资源引用。系统桌面合成效果、正式 Release `.app` 签名及真机冒烟待后续验收。 |
 
 未批准的服务、签名及发布步骤等待所有者决策。 [GitHub 标准运行器费率](https://docs.github.com/en/billing/reference/actions-runner-pricing) · [DigitalOcean 费率](https://www.digitalocean.com/pricing/droplets)
