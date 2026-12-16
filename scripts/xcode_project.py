@@ -38,11 +38,14 @@ refs.append(h)
 runtime = obj("runtime",'isa = PBXFileReference; lastKnownFileType = folder; name = runtime; path = "../../shared/runtime"; sourceTree = SOURCE_ROOT;')
 refs.append(runtime)
 resource = obj("resource",f"isa = PBXBuildFile; fileRef = {runtime};")
+catalog = obj("assets",'isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = PrivateDocs/Assets.xcassets; sourceTree = SOURCE_ROOT;')
+refs.append(catalog)
+catalog_resource = obj("build:assets",f"isa = PBXBuildFile; fileRef = {catalog};")
 product = obj("product",'isa = PBXFileReference; explicitFileType = wrapper.application; path = PrivateDocs.app; sourceTree = BUILT_PRODUCTS_DIR;')
 products = obj("products",f'isa = PBXGroup; children = ({product},); name = Products; sourceTree = "<group>";')
 appgroup = obj("group",f'isa = PBXGroup; children = {arr(refs + [products])}; sourceTree = "<group>";')
 sources = obj("sources",f"isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = {arr(build_sources)}; runOnlyForDeploymentPostprocessing = 0;")
-resources = obj("resources",f"isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ({resource},); runOnlyForDeploymentPostprocessing = 0;")
+resources = obj("resources",f"isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = {arr([resource, catalog_resource])}; runOnlyForDeploymentPostprocessing = 0;")
 frameworks = obj("frameworks","isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;")
 
 def config(prefix, name, settings):
@@ -56,6 +59,7 @@ for name in ("Debug","Release"):
     app_configs.append(config("app", name, {
         "PRODUCT_NAME":"PrivateDocs","PRODUCT_BUNDLE_IDENTIFIER":"online.anwaning.privatedocs",
         "MARKETING_VERSION":"0.1.0","CURRENT_PROJECT_VERSION":"1","GENERATE_INFOPLIST_FILE":"YES",
+        "ASSETCATALOG_COMPILER_APPICON_NAME":"AppIcon",
         "INFOPLIST_KEY_CFBundleDisplayName":"隐私文档","INFOPLIST_KEY_UILaunchScreen_Generation":"YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation":"YES","INFOPLIST_KEY_UIFileSharingEnabled":"YES",
         "INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace":"YES","INFOPLIST_KEY_ITSAppUsesNonExemptEncryption":"NO",
