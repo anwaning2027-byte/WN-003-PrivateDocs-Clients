@@ -138,6 +138,38 @@ def der_certificate(data, cd):
     raise ValueError("APK v2 signing block missing")
 
 
+def verify_launcher(z, manifest):
+    # AAPT2 Release optimizes physical APK paths. Bind the frozen bytes to
+    # resource-table references, density and adaptive layer role instead.
+    table = z.read("resources.arsc")
+    kind, ident = manifest["application"]["icon"]
+    assert kind == 1, "Launcher icon is not a resource reference"
+    icons = list(resources(table, ident))
+    expected = json.loads(Path(__file__).with_name("c5-android-icons.json").read_text(encoding="utf-8"))
+    legacy = [(str(density), filename) for _, density, filename in icons if filename.endswith(".png")]
+    layers = [(sdk, filename) for sdk, _, filename in icons if filename.endswith(".xml")]
+    assert len(legacy) == len(expected["legacy"]) and {key for key, _ in legacy} == expected["legacy"].keys()
+    assert len(layers) == 2 and len(legacy) + len(layers) == len(icons)
+    for density, filename in legacy:
+        assert sha256(z.read(filename)).hexdigest() == expected["legacy"][density], f"C5 launcher PNG differs at density {density}"
+    role_variants = set()
+    for sdk, filename in layers:
+        nodes = dict(xml_elements(z.read(filename)))
+        has_monochrome = "monochrome" in nodes
+        roles = {"foreground", "background"} | ({"monochrome"} if has_monochrome else set())
+        assert set(nodes) == {"adaptive-icon"} | roles and (sdk >= 33) == has_monochrome
+        role_variants.add(has_monochrome)
+        for role in sorted(roles):
+            kind, ident = nodes[role]["drawable"]
+            assert kind == 1
+            variants = list(resources(table, ident))
+            assert len(variants) == 1
+            image_name = variants[0][2]
+            assert sha256(z.read(image_name)).hexdigest() == expected["adaptive"][role], f"C5 adaptive launcher layer differs: {role}"
+    assert role_variants == {False, True}, "Missing Android 13 monochrome or standard adaptive launcher"
+    return len(expected["legacy"]) + len(expected["adaptive"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
@@ -174,32 +206,14 @@ def main():
                 assert entry.compress_type == 0 and (offset + 30 + U16(data, offset + 26) + U16(data, offset + 28)) % 16384 == 0
                 library_count += 1
         assert "lib/arm64-v8a/libprivatedocs_client.so" in names and library_count
-        table = z.read("resources.arsc")
-        kind, ident = manifest["application"]["icon"]
-        assert kind == 1
-        icons = list(resources(table, ident))
-        expected = json.loads(Path(__file__).with_name("c5-android-icons.json").read_text(encoding="utf-8"))
-        checked = {filename for _, _, filename in icons if filename.endswith(".png")}
-        adaptive = {filename for _, _, filename in icons if filename.endswith(".xml")}
-        assert adaptive == {"res/mipmap-anydpi-v26/ic_launcher.xml", "res/mipmap-anydpi-v33/ic_launcher.xml"}
-        for filename in adaptive:
-            nodes = dict(xml_elements(z.read(filename)))
-            roles = {"foreground", "background"} | ({"monochrome"} if "-v33/" in filename else set())
-            assert set(nodes) == {"adaptive-icon"} | roles
-            for role in roles:
-                kind, ident = nodes[role]["drawable"]
-                assert kind == 1
-                variants = list(resources(table, ident))
-                assert len(variants) == 1
-                checked.add(variants[0][2])
-        assert checked == expected.keys() and all(sha256(z.read(n)).hexdigest() == digest for n, digest in expected.items()), "Launcher assets differ from C5"
+        icon_count = verify_launcher(z, manifest)
         if args.certificate:
             recorded = der_certificate(data, z.start_dir)
             assert recorded == args.certificate, "APK v2 certificate fingerprint differs"
             assert (recorded == DEBUG_CERT) == args.debug_reference, "Wrong signing channel"
             print(f"APK v2 certificate fingerprint: {recorded}")
     print(f"Manifest: online.anwaning.privatedocs, 0.1.2/3, debuggable={str(debug).lower()}, permissions={sorted(permissions)}")
-    print(f"ZIP/CRC, {library_count} arm64 native ZIP alignments and {len(checked)} C5 launcher PNGs verified; SHA-256 {sha256(data).hexdigest()}")
+    print(f"ZIP/CRC, {library_count} arm64 native ZIP alignments and {icon_count} C5 launcher PNGs verified; SHA-256 {sha256(data).hexdigest()}")
 
 
 if __name__ == "__main__":
