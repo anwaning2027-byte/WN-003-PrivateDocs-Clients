@@ -1,10 +1,13 @@
 """Independently audit the C6 Android APK and its frozen C5 icon set."""
 import argparse
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path, PurePosixPath
-from struct import unpack_from
+from struct import pack, unpack_from
 from zipfile import ZipFile
+
+from PIL import Image
 
 DEBUG_CERT = "87d12a5a5c5d70d927f2758d2685f30d72e2275e510c0c83bc6cb4e55065d62c"
 PERMISSIONS = {"online.anwaning.privatedocs.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
@@ -138,8 +141,18 @@ def der_certificate(data, cd):
     raise ValueError("APK v2 signing block missing")
 
 
+def pixel_digest(data):
+    with Image.open(BytesIO(data), formats=["PNG"]) as image:
+        assert 0 < image.width <= 512 and 0 < image.height <= 512, "Unexpected launcher image dimensions"
+        rgba = image.convert("RGBA")
+        visible = rgba.getchannel("A").point(lambda alpha: 255 if alpha else 0)
+        transparent = Image.new("RGBA", rgba.size)
+        canonical = Image.composite(rgba, transparent, visible)
+        return sha256(pack("<II", *rgba.size) + canonical.tobytes()).hexdigest()
+
+
 def verify_launcher(z, manifest):
-    # AAPT2 Release optimizes physical APK paths. Bind the frozen bytes to
+    # AAPT2 Release optimizes physical APK paths. Bind the frozen visible pixels to
     # resource-table references, density and adaptive layer role instead.
     table = z.read("resources.arsc")
     kind, ident = manifest["application"]["icon"]
@@ -151,7 +164,7 @@ def verify_launcher(z, manifest):
     assert len(legacy) == len(expected["legacy"]) and {key for key, _ in legacy} == expected["legacy"].keys()
     assert len(layers) == 2 and len(legacy) + len(layers) == len(icons)
     for density, filename in legacy:
-        assert sha256(z.read(filename)).hexdigest() == expected["legacy"][density], f"C5 launcher PNG differs at density {density}"
+        assert pixel_digest(z.read(filename)) == expected["legacy"][density], f"C5 launcher PNG differs at density {density}"
     role_variants = set()
     for sdk, filename in layers:
         nodes = dict(xml_elements(z.read(filename)))
@@ -165,7 +178,7 @@ def verify_launcher(z, manifest):
             variants = list(resources(table, ident))
             assert len(variants) == 1
             image_name = variants[0][2]
-            assert sha256(z.read(image_name)).hexdigest() == expected["adaptive"][role], f"C5 adaptive launcher layer differs: {role}"
+            assert pixel_digest(z.read(image_name)) == expected["adaptive"][role], f"C5 adaptive launcher layer differs: {role}"
     assert role_variants == {False, True}, "Missing Android 13 monochrome or standard adaptive launcher"
     return len(expected["legacy"]) + len(expected["adaptive"])
 
@@ -213,7 +226,7 @@ def main():
             assert (recorded == DEBUG_CERT) == args.debug_reference, "Wrong signing channel"
             print(f"APK v2 certificate fingerprint: {recorded}")
     print(f"Manifest: online.anwaning.privatedocs, 0.1.2/3, debuggable={str(debug).lower()}, permissions={sorted(permissions)}")
-    print(f"ZIP/CRC, {library_count} arm64 native ZIP alignments and {icon_count} C5 launcher PNGs verified; SHA-256 {sha256(data).hexdigest()}")
+    print(f"ZIP/CRC, {library_count} arm64 native ZIP alignments and {icon_count} C5 launcher PNG pixel sets verified; SHA-256 {sha256(data).hexdigest()}")
 
 
 if __name__ == "__main__":

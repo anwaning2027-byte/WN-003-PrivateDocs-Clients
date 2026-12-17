@@ -66,7 +66,15 @@ for variant in ("testReleaseUnitTest", "testDebugUnitTest"):
 PY
     echo 'Rust locked workspace test command passed; Android instrumentation APK built.'
     python3 scripts/check_android_apk.py "$apk"
-    python3 scripts/check_android_release.py "$apk"
+    pillow=pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+    pillow_sha=42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca
+    /usr/bin/python3 -c 'import sys; assert sys.version_info[:2] == (3, 12)'
+    curl --fail --silent --show-error --location --retry 3 \
+        "https://files.pythonhosted.org/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/$pillow" \
+        --output "$out/tools/$pillow"
+    (cd "$out/tools" && printf '%s  %s\n' "$pillow_sha" "$pillow" | sha256sum --check -)
+    unzip -q "$out/tools/$pillow" -d "$out/tools/pillow"
+    PYTHONPATH="$out/tools/pillow" /usr/bin/python3 scripts/check_android_release.py "$apk"
     "$tools/zipalign" -c -P 16 -v 4 "$apk"
     (cd "$out/candidate" && sha256sum "$(basename "$apk")" > UNSIGNED.sha256)
 } 2>&1 | tee "$out/candidate/Android-validation.txt"
