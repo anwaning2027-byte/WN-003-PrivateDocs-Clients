@@ -1,0 +1,10 @@
+{
+  "res/drawable-nodpi-v4/ic_launcher_background.png": "ca10c58907b63dbcbfe1ed8c4eabe8b6d03b215b50535a04c013a275411170cb",
+  "res/drawable-nodpi-v4/ic_launcher_foreground.png": "83c0f9ef8ad33904b7b5ecb4cb9c0d96558b9665506dbefe3a7fd877463df8bc",
+  "res/drawable-nodpi-v4/ic_launcher_monochrome.png": "c8331cce46d2d64466e59645fc374b5135d4897ba9bfa80e0573fca3077bde93",
+  "res/mipmap-hdpi-v4/ic_launcher.png": "3a4dbc8e479d99fd8c46c094160469ffe4ee58cc4d433b7503a7be02356bca00",
+  "res/mipmap-mdpi-v4/ic_launcher.png": "7847e78317a10d09eb8844070cf83b7f5829a3daec96788b71dc0e874c618b70",
+  "res/mipmap-xhdpi-v4/ic_launcher.png": "6083994617bfc6d68a5eedeeff0d4805f6e1c0993f6438b6bcf19117045d38d0",
+  "res/mipmap-xxhdpi-v4/ic_launcher.png": "6f8fa7fd80b587a214c2943e8c28e20b2f13eda40d78bb77ed153bbf33d68775",
+  "res/mipmap-xxxhdpi-v4/ic_launcher.png": "a6733527268ad930ac8db0a51a299683acdae454d6ba39ea12af114eb17a751d"
+}

@@ -1,0 +1,118 @@
+name: C6 Android website release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wn-003-android-c6-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'anwaning2027-byte/WN-003-PrivateDocs-Clients' && github.ref == 'refs/heads/main' && github.actor == 'anwaning2027-byte' && github.triggering_actor == 'anwaning2027-byte' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify inputs, test and build unsigned Release
+        shell: bash
+        run: bash scripts/c6-android.sh "$RUNNER_TEMP/c6-android"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: c6-android-unsigned
+          path: |
+            ${{ runner.temp }}/c6-android/candidate/PrivateDocs-0.1.2-arm64-v8a-unsigned.apk
+            ${{ runner.temp }}/c6-android/candidate/UNSIGNED.sha256
+            ${{ runner.temp }}/c6-android/candidate/Android-validation.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: github.repository == 'anwaning2027-byte/WN-003-PrivateDocs-Clients' && github.ref == 'refs/heads/main' && github.actor == 'anwaning2027-byte' && github.triggering_actor == 'anwaning2027-byte' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: c6-android-unsigned
+          path: ${{ runner.temp }}/c6-unsigned
+      - name: Sign verified Release and read back its certificate
+        shell: bash
+        env:
+          WN_ANDROID_C6_RELEASE_SIGNING: ${{ secrets.WN_ANDROID_C6_RELEASE_SIGNING }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export JAVA_HOME="${JAVA_HOME_17_X64:?JDK 17 required}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          tools="${ANDROID_HOME:?Android SDK required}/build-tools/35.0.0"
+          source="$RUNNER_TEMP/c6-unsigned"
+          deliver="$RUNNER_TEMP/c6-signed"
+          unsigned="$source/PrivateDocs-0.1.2-arm64-v8a-unsigned.apk"
+          name=PrivateDocs-C6-0.1.2-3-arm64-v8a-release.apk
+          (cd "$source" && sha256sum -c UNSIGNED.sha256)
+          mkdir "$deliver"
+          cp "$source/Android-validation.txt" "$deliver/Android-validation.txt"
+          python3 - "$tools/apksigner" "$unsigned" "$deliver/$name" <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          from tempfile import TemporaryDirectory
+
+          signer, source, output = sys.argv[1:]
+          env = os.environ.copy()
+          payload = env.pop("WN_ANDROID_C6_RELEASE_SIGNING", "")
+          if not payload:
+              raise SystemExit("No authorized C6 signing secret")
+          try:
+              config = json.loads(payload)
+              key = base64.b64decode(config["store"], validate=True)
+              password = config["password"]
+              if not password or any(c in password for c in "\0\r\n"):
+                  raise ValueError
+          except (KeyError, TypeError, ValueError):
+              raise SystemExit("Invalid release signing configuration") from None
+          with TemporaryDirectory(prefix="wn003-key-", dir=env["RUNNER_TEMP"]) as folder:
+              store = Path(folder) / "release.p12"
+              with os.fdopen(os.open(store, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
+                  stream.write(key)
+              env["WN_RELEASE_P12_PASSWORD"] = password
+              result = subprocess.run([signer, "sign", "--ks", str(store), "--ks-type", "PKCS12",
+                                       "--ks-key-alias", "WN-003-Android-Release", "--ks-pass",
+                                       "env:WN_RELEASE_P12_PASSWORD", "--key-pass",
+                                       "env:WN_RELEASE_P12_PASSWORD", "--v2-signing-enabled", "true",
+                                       "--v3-signing-enabled", "true", "--v4-signing-enabled", "false",
+                                       "--out", output, source], env=env, capture_output=True)
+              if result.returncode:
+                  raise SystemExit("Release signing command failed; sensitive tool output suppressed")
+          PY
+          unset WN_ANDROID_C6_RELEASE_SIGNING
+          {
+            "$tools/apksigner" verify --verbose --print-certs "$deliver/$name" > "$deliver/apksigner.txt"
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 0d3290a11a686e6ad3574dcc88fa31af76b00a8ecafa33f27308e2aacf3ff28c' "$deliver/apksigner.txt"
+            grep -Fx 'Number of signers: 1' "$deliver/apksigner.txt"
+            cat "$deliver/apksigner.txt"
+            "$tools/zipalign" -c -P 16 -v 4 "$deliver/$name"
+            (cd "$deliver" && sha256sum "$name" > SHA256SUMS)
+          } 2>&1 | tee -a "$deliver/Android-validation.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: c6-android-release-arm64
+          path: |
+            ${{ runner.temp }}/c6-signed/PrivateDocs-C6-0.1.2-3-arm64-v8a-release.apk
+            ${{ runner.temp }}/c6-signed/SHA256SUMS
+            ${{ runner.temp }}/c6-signed/apksigner.txt
+            ${{ runner.temp }}/c6-signed/Android-validation.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
