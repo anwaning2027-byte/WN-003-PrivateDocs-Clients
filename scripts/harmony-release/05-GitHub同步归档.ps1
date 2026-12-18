@@ -66,11 +66,8 @@ $tag='wn003-harmonyos-0.1.1-build2'
 gh release view $tag --repo $c.GithubRepository 2>$null
 if($LASTEXITCODE -eq 0){throw "Release $tag 已存在；拒绝覆盖，须先人工比对远端资产。"}
 git -C $repo add -- docs/C7-HARMONY-RELEASE-ARTIFACTS.md
-git -C $repo commit -m 'Record C7 HarmonyOS signed release candidate'
-if($LASTEXITCODE -ne 0){throw 'C7 发行报告提交失败。'}
-git -C $repo push origin main
-if($LASTEXITCODE -ne 0){throw 'C7 发行报告推送失败。'}
-Confirm-RemoteMain
+$reportChanges=git -C $repo status --porcelain=v1 -- docs/C7-HARMONY-RELEASE-ARTIFACTS.md
+if($reportChanges){git -C $repo commit -m 'Record C7 HarmonyOS signed release candidate';if($LASTEXITCODE -ne 0){throw 'C7 发行报告提交失败。'};git -C $repo push origin main;if($LASTEXITCODE -ne 0){throw 'C7 发行报告推送失败。'};Confirm-RemoteMain}
 $sourceCommit='3e19643f95802d4c5e04c0838462d9c49b9f98b6'
 git -C $repo cat-file -e "$sourceCommit^{commit}"
 if($LASTEXITCODE -ne 0){throw 'C7 实际构建源码提交对象不可用；拒绝创建 Release tag。'}
