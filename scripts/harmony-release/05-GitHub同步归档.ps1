@@ -40,11 +40,26 @@ foreach($f in $apps){$hash=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToL
 $archiveSum=Join-Path $signed 'C7-PRIVATE-ARCHIVE-SHA256SUMS.txt'
 foreach($f in $apps){$hash=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant();$expectedLine="$hash  $($f.Name)";if(!(Select-String -LiteralPath $archiveSum -SimpleMatch $expectedLine -Quiet)){throw "私有归档相对路径清单缺少准确条目：$($f.Name)"}}
 $report=Join-Path $repo 'docs\C7-HARMONY-RELEASE-ARTIFACTS.md'
-if(Test-Path $report){throw 'C7 发行报告已存在；拒绝覆盖历史记录。'}
-$lines=@('# WN-003 HarmonyOS 0.1.1 / 2 · 私有发行归档','','- 私有仓库：`'+$c.GithubRepository+'`','- Bundle Name：`online.anwaning.privatedocs.native`','- APP ID：`6917624484363315056`','- 华为 Release 证书 SHA-256：`'+$c.ReleaseCertificateSha256+'`','- 实际构建源码提交：`3e19643f95802d4c5e04c0838462d9c49b9f98b6`（tag target 固定该提交）。','- 发行工具/文档提交：`'+(git -C $repo rev-parse HEAD).Trim()+'`；与安装包源码基线分开。','- 手机和平板完整 P0 矩阵：所有者报告通过；设备型号/系统版本未提供，详情见 C7-DEVICE-ACCEPTANCE.md。','- AppGallery Connect：手机已通过预审并提交，当前等待审核；不表示已审核通过或正式上架。平板提交状态未提供。','- 此 Release 是私有归档，不代表 AppGallery Connect 已审核通过或正式上架。','','| 文件 | 字节 | SHA-256 |','| --- | ---: | --- |')
-foreach($f in $apps){$lines+='| `'+$f.Name+'` | '+$f.Length+' | `'+(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+'` |'}
-$lines+=@('','构建日志、Hvigor 版本、构建元数据、签名验收报告及哈希清单随本私有 GitHub Release 保存。')
-$lines|Set-Content -LiteralPath $report -Encoding utf8
+$toolCommit=(git -C $repo rev-parse HEAD).Trim()
+$reportLines=[Collections.Generic.List[string]]::new()
+$reportLines.Add('# WN-003 HarmonyOS 0.1.1 / 2 · 私有发行归档')
+$reportLines.Add('')
+$reportLines.Add("- 私有仓库：``$($c.GithubRepository)``")
+$reportLines.Add('- Bundle Name：`online.anwaning.privatedocs.native`')
+$reportLines.Add('- APP ID：`6917624484363315056`')
+$reportLines.Add("- 华为 Release 证书 SHA-256：``$($c.ReleaseCertificateSha256)``")
+$reportLines.Add('- 实际构建源码提交：`3e19643f95802d4c5e04c0838462d9c49b9f98b6`（tag target 固定该提交）。')
+$reportLines.Add("- 发行工具/文档提交：``$toolCommit``；与安装包源码基线分开。")
+$reportLines.Add('- 手机和平板完整 P0 矩阵：所有者报告通过；设备型号/系统版本未提供，详情见 C7-DEVICE-ACCEPTANCE.md。')
+$reportLines.Add('- AppGallery Connect：手机已通过预审并提交，当前等待审核；不表示已审核通过或正式上架。平板提交状态未提供。')
+$reportLines.Add('- GitHub Release 使用 `.app.zip` 文件名存放原始 App Pack 字节；下载后移除末尾 `.zip` 即恢复 `.app`。')
+$reportLines.Add('')
+$reportLines.Add('| 文件 | 字节 | SHA-256 |')
+$reportLines.Add('| --- | ---: | --- |')
+foreach($f in $apps){$appHash=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant();$reportLines.Add("| ``$($f.Name)`` | $($f.Length) | ``$appHash`` |")}
+$reportLines.Add('')
+$reportLines.Add('构建日志、Hvigor 版本、构建元数据、签名验收报告、溯源说明及哈希清单随本私有 GitHub Release 保存。')
+if(Test-Path -LiteralPath $report){$existingReport=Get-Content -LiteralPath $report -Raw -Encoding utf8;foreach($f in $apps){$expectedHash=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant();if($existingReport -notmatch [regex]::Escape($expectedHash)){throw '已有 C7 发行报告与本机候选包哈希不一致；拒绝覆盖历史记录。'}}}else{[IO.File]::WriteAllText($report,($reportLines -join "`n")+"`n",[Text.UTF8Encoding]::new($false))}
 $notes=Join-Path $env:TEMP 'wn003-harmony-c7-release-notes.md'
 @('# WN-003 HarmonyOS 0.1.1 / 2 · Private archive','','phone/tablet signed App Packs, build evidence, SHA-256 manifests and owner-reported full P0 device acceptance. AppGallery phone status: waiting for review. This private repository archive does not mean AppGallery review or publishing is complete.','GitHub blocks the .app extension. Each App Pack is uploaded byte-for-byte with a .app.zip suffix; remove only the final .zip suffix after download to restore the original .app filename.')|Set-Content -LiteralPath $notes -Encoding utf8
 $tag='wn003-harmonyos-0.1.1-build2'
