@@ -35,7 +35,8 @@
 
 ## 实际验证与限制
 
-- Windows 静态源码审阅、政策正文逐段核对、manifest 版本核对及签名工具只读帮助/既有 C5 签名包只读验签检查已执行。
+- Windows 静态源码审阅、政策正文逐段核对、manifest 版本核对及签名工具只读帮助/既有 C5 签名包只读验签检查已执行。七个 PowerShell 脚本通过 PowerShell Parser，Linux 构建脚本通过 `bash -n`，Python App Pack 检查器通过 `py_compile`，配置模板通过 JSON 解析，`git diff --check` 通过。
+- Python App Pack 检查器曾对现有 C5 手机和平板正式包执行只读回归，版本 `0.1.0 / 1`、设备类型、Release 标志、零项权限、ABI/ArkTS 条目和 ZIP CRC 检查通过；此项不代表新源码已构建。旧包清理脚本只执行预览，列出六个 C5 历史候选，未删除文件。
 - HarmonyOS SDK 未在本机安装；本轮未启动云端构建、未编译 ArkTS、未生成 `.app`、未签名、未上传华为或 GitHub Release、未清理资产。
 - 华为邮件授权入口暂时不可用；具体验收意见待所有者提供/重新连接后复核。
 - 签名前后的真机、商店审核和发布结果均未验证。
