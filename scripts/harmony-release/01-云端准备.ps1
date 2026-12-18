@@ -1,56 +1,62 @@
-param([string]$ConfigPath = (Join-Path $PSScriptRoot 'config.local.json'))
-$ErrorActionPreference = 'Stop'
-Set-StrictMode -Version Latest
-function Stop-Here([string]$Message) { throw $Message }
-$config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$runId = [string]$config.RunId
-if ($config.ServerAddress -notmatch '^([0-9]{1,3}\.){3}[0-9]{1,3}$' -and $config.ServerAddress -notmatch '^[A-Za-z0-9.-]+$') { Stop-Here '请在本地配置中填写服务器地址。' }
-if ([string]$config.HostKeyFingerprint -notmatch '^SHA256:[A-Za-z0-9+/]{20,}={0,2}$') { Stop-Here '请先从云控制台取得并固定 SSH 主机指纹。' }
-if ($runId -notmatch '^C7-[A-Za-z0-9-]{4,48}$') { Stop-Here 'RunId 只能包含 C7- 前缀、英文字母、数字和连字符。' }
-if ([string]$config.RemoteRunRoot -notmatch '^/opt/wanning/wn003-harmony-c7/runs$') { Stop-Here '远端临时目录必须使用项目专用白名单路径。' }
-$status = git -C $repo status --porcelain=v1
-if ($LASTEXITCODE -ne 0 -or $status) { Stop-Here '请先提交并同步源码，确保工作区干净后再传输固定提交。' }
-$commit = (git -C $repo rev-parse HEAD).Trim()
-if ($config.ExpectedSourceCommit -and $config.ExpectedSourceCommit -ne $commit) { Stop-Here '当前源码提交与配置中的固定提交不一致。' }
-$core = [string]$config.CoreArchivePath
-if (!(Test-Path -LiteralPath $core -PathType Leaf)) { Stop-Here "未找到 Rust 静态库：$core" }
-$coreHash = (Get-FileHash -LiteralPath $core -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($coreHash -ne ([string]$config.CoreArchiveSha256).ToLowerInvariant()) { Stop-Here 'Rust 静态库 SHA-256 不匹配。' }
-$key = [string]$config.SshKeyPath
-if (!(Test-Path -LiteralPath $key -PathType Leaf)) { Stop-Here "SSH 私钥不存在：$key" }
-foreach ($tool in @('ssh.exe','scp.exe','ssh-keyscan.exe','ssh-keygen.exe','git.exe','tar.exe')) { if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { Stop-Here "缺少 Windows OpenSSH/Git 工具：$tool" } }
-$tempRoot = Join-Path $env:TEMP $runId
-if (Test-Path -LiteralPath $tempRoot) { Stop-Here "临时目录已存在，避免覆盖：$tempRoot" }
-New-Item -ItemType Directory -Path $tempRoot | Out-Null
-$stage = Join-Path $tempRoot 'source'
-New-Item -ItemType Directory -Path $stage | Out-Null
-$gitTar = Join-Path $tempRoot 'source.tar'
-git -C $repo archive --format=tar --output=$gitTar $commit
-if ($LASTEXITCODE -ne 0) { Stop-Here 'git archive 失败。' }
-tar.exe -xf $gitTar -C $stage
-if ($LASTEXITCODE -ne 0) { Stop-Here '源码归档解包失败。' }
-$coreDestination = Join-Path $stage 'artifacts\ohos\arm64-v8a\libwanning_privatedocs.a'
-New-Item -ItemType Directory -Force -Path (Split-Path $coreDestination) | Out-Null
-Copy-Item -LiteralPath $core -Destination $coreDestination
-@("source_commit=$commit", "core_sha256=$coreHash", "release_version=0.1.1", "version_code=2") | Set-Content -LiteralPath (Join-Path $stage 'C7-BUILD-INPUT.txt') -Encoding ascii
-$archive = Join-Path $tempRoot 'source-with-core.tar.gz'
-tar.exe -czf $archive -C $stage .
-if ($LASTEXITCODE -ne 0) { Stop-Here '源码和固定 Rust 静态库打包失败。' }
-$knownHosts = Join-Path $tempRoot 'known_hosts'
-ssh-keyscan.exe -T 10 -p ([int]$config.ServerPort) -t ed25519 ([string]$config.ServerAddress) 2>$null | Set-Content -LiteralPath $knownHosts -Encoding ascii
-if (!(Test-Path -LiteralPath $knownHosts) -or (Get-Item $knownHosts).Length -eq 0) { Stop-Here '无法读取 SSH 主机公钥。' }
-$actual = (& ssh-keygen.exe -lf $knownHosts -E sha256 | ForEach-Object { if ($_ -match '(SHA256:[A-Za-z0-9+/=]+)') { $Matches[1] } } | Select-Object -First 1)
-if ($actual -ne [string]$config.HostKeyFingerprint) { Stop-Here 'SSH 主机指纹不匹配；未连接也未传输文件。' }
-$sshBase = @('-i',$key,'-p',[string]$config.ServerPort,'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$knownHosts")
-$target = "$($config.SshUser)@$($config.ServerAddress)"
-$remote = "$($config.RemoteRunRoot)/$runId"
-& ssh.exe @sshBase $target "mkdir -p '$remote' && uname -sm && free -h && df -h / && '$($config.JavaHome)/bin/java' -version"
-if ($LASTEXITCODE -ne 0) { Stop-Here '服务器身份已核验，但环境预检未通过；未上传源码。' }
-& scp.exe @sshBase $archive "$target`:$remote/source-with-core.tar.gz"
-if ($LASTEXITCODE -ne 0) { Stop-Here '源码传输失败；可安全重跑，远端文件不会参与构建除非 SHA 校验通过。' }
-$archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-$remoteHash = (& ssh.exe @sshBase $target "sha256sum '$remote/source-with-core.tar.gz' | cut -d ' ' -f1").Trim()
-if ($LASTEXITCODE -ne 0 -or $remoteHash -ne $archiveHash) { Stop-Here '远端归档回读 SHA-256 不一致。' }
-Write-Host "源码提交 $commit 已按已固定的 SSH 主机指纹传输并校验。临时目录：$remote"
-Write-Host "源码归档 SHA-256：$archiveHash；Rust 静态库 SHA-256：$coreHash"
+#requires -Version 7.0
+param([string]$ConfigPath=(Join-Path $PSScriptRoot 'config.local.json'))
+$ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+function Stop-Here([string]$Message){throw $Message}
+$c=Get-Content -LiteralPath $ConfigPath -Raw -Encoding utf8|ConvertFrom-Json
+function Get-ConfigValue([string]$Name,$Default=$null){$property=$c.PSObject.Properties[$Name];if($null -ne $property -and $null -ne $property.Value -and [string]$property.Value -ne ''){return $property.Value};return $Default}
+$repo=(Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$gitExe=[string](Get-ConfigValue 'GitExe' 'C:\Program Files\Git\cmd\git.exe')
+$tarExe=[string](Get-ConfigValue 'WindowsTarExe' (Join-Path $env:SystemRoot 'System32\tar.exe'))
+$sshBin=[string](Get-ConfigValue 'GitForWindowsOpenSshBin' 'C:\Program Files\Git\usr\bin')
+$ssh=Join-Path $sshBin 'ssh.exe';$scp=Join-Path $sshBin 'scp.exe';$keyscan=Join-Path $sshBin 'ssh-keyscan.exe';$keygen=Join-Path $sshBin 'ssh-keygen.exe'
+foreach($tool in @($gitExe,$tarExe,$ssh,$scp,$keyscan,$keygen)){if(!(Test-Path -LiteralPath $tool -PathType Leaf)){Stop-Here "缺少已指定的工具：$tool"}}
+if($PSVersionTable.PSVersion.Major -lt 7){Stop-Here '必须使用 PowerShell 7；请从 pwsh 启动。'}
+$gitVersion=(& $gitExe --version|Out-String).Trim();$tarVersion=(& $tarExe --version|Select-Object -First 1)
+Write-Host "Git：$gitVersion；Windows 原生 tar：$tarVersion"
+$runId=[string]$c.RunId
+if($c.ServerAddress -notmatch '^([0-9]{1,3}\.){3}[0-9]{1,3}$' -and $c.ServerAddress -notmatch '^[A-Za-z0-9.-]+$'){Stop-Here '请在本地配置中填写服务器地址。'}
+if([string]$c.HostKeyFingerprint -notmatch '^SHA256:[A-Za-z0-9+/]{20,}={0,2}$'){Stop-Here '请先从云控制台取得并固定 SSH 主机指纹。'}
+if($runId -notmatch '^C7-[A-Za-z0-9-]{4,48}$' -or $c.RemoteRunRoot -cne '/opt/wanning/wn003-harmony-c7/runs'){Stop-Here 'RunId 或远端根目录超出项目白名单。'}
+$status=& $gitExe -C $repo status --porcelain=v1;if($LASTEXITCODE -ne 0 -or $status){Stop-Here '请先提交并同步源码，拒绝打包未提交变更。'}
+$commit=(& $gitExe -C $repo rev-parse HEAD).Trim();$expectedSource=Get-ConfigValue 'ExpectedSourceCommit';if($expectedSource -and $expectedSource -ne $commit){Stop-Here '当前源码提交与配置固定提交不一致。'}
+$link=(& $gitExe -C $repo ls-tree $commit 'third_party/privatedocs-core');if($LASTEXITCODE -ne 0 -or $link -notmatch '^160000 commit ([0-9a-f]{40})'){Stop-Here '父仓库没有锁定 Rust 内核子模块提交。'}
+$coreCommit=$Matches[1];$coreDir=Join-Path $repo 'third_party\privatedocs-core';$actualCore=(& $gitExe -C $coreDir rev-parse HEAD).Trim();if($actualCore -ne $coreCommit){Stop-Here 'Rust 子模块工作区与父仓库 gitlink 不一致。'}
+$expectedCore=Get-ConfigValue 'ExpectedCoreCommit';if($expectedCore -and $coreCommit -ne [string]$expectedCore){Stop-Here 'Rust 子模块提交与冻结 C7 基线不一致。'}
+$core=[string]$c.CoreArchivePath;if(!(Test-Path -LiteralPath $core -PathType Leaf)){Stop-Here 'Rust OHOS 静态库不存在。'}
+$coreHash=(Get-FileHash -LiteralPath $core -Algorithm SHA256).Hash.ToLowerInvariant();if($coreHash -ne ([string]$c.CoreArchiveSha256).ToLowerInvariant()){Stop-Here 'Rust OHOS 静态库 SHA-256 不一致。'}
+$key=[string]$c.SshKeyPath;if(!(Test-Path -LiteralPath $key -PathType Leaf)){Stop-Here 'SSH 私钥不存在。'}
+$sshVersion=(& $ssh -V 2>&1|Out-String).Trim();Write-Host "固定使用：$sshVersion"
+$tempRoot=Join-Path $env:TEMP $runId;if(Test-Path -LiteralPath $tempRoot){Stop-Here "RunId 的临时目录已存在；保留现场。请核对后使用新 RunId 重试：$tempRoot"}
+$knownHosts=Join-Path $tempRoot 'known_hosts'
+# 先在临时文件核对云控制台指纹；只在匹配后写入固定 known_hosts。
+$candidate=Join-Path $env:TEMP ($runId+'-known-hosts-candidate')
+& $keyscan -T 10 -p ([int]$c.ServerPort) -t ed25519 ([string]$c.ServerAddress) 2>$null|Set-Content -LiteralPath $candidate -Encoding ascii
+if(!(Test-Path -LiteralPath $candidate) -or (Get-Item $candidate).Length -eq 0){Stop-Here '无法读取 SSH 主机公钥。'}
+$actual=(& $keygen -lf $candidate -E sha256|ForEach-Object{if($_ -match '(SHA256:[A-Za-z0-9+/=]+)'){$Matches[1]}}|Select-Object -First 1)
+if($actual -ne [string]$c.HostKeyFingerprint){Stop-Here 'SSH 指纹与云控制台固定值不匹配；未连接。'}
+New-Item -ItemType Directory -Path $tempRoot|Out-Null;Move-Item -LiteralPath $candidate -Destination $knownHosts
+$sshArgs=@('-i',$key,'-p',[string]$c.ServerPort,'-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$knownHosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
+$scpArgs=@('-O','-i',$key,'-P',[string]$c.ServerPort,'-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$knownHosts",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
+$target="$($c.SshUser)@$($c.ServerAddress)";$remote="$($c.RemoteRunRoot)/$runId"
+& $ssh @sshArgs $target "test ! -e '$remote' && uname -sm && free -h && df -h / && '$($c.JavaHome)/bin/java' -version && command -v unzip && ldconfig -p | grep -q 'libGL.so.1'"
+if($LASTEXITCODE -ne 0){Stop-Here '远端路径已存在或 Linux/JDK/unzip/libGL 预检失败；未创建运行目录。'}
+New-Item -ItemType Directory -Path (Join-Path $tempRoot 'source')|Out-Null
+$sourceTar=Join-Path $tempRoot 'source.tar';$abiTar=Join-Path $tempRoot 'core-abi-include.tar'
+& $gitExe -C $repo archive --format=tar --output=$sourceTar $commit;if($LASTEXITCODE -ne 0){Stop-Here 'git archive 源码失败。'}
+& $tarExe -xf $sourceTar -C (Join-Path $tempRoot 'source');if($LASTEXITCODE -ne 0){Stop-Here 'Windows 原生 tar 解包失败。'}
+$stage=Join-Path $tempRoot 'source';$coreDest=Join-Path $stage 'artifacts\ohos\arm64-v8a\libwanning_privatedocs.a';New-Item -ItemType Directory -Force -Path (Split-Path $coreDest)|Out-Null;Copy-Item -LiteralPath $core -Destination $coreDest
+Push-Location $coreDir;try{& $gitExe archive --format=tar --prefix='third_party/privatedocs-core/' --output=$abiTar $coreCommit 'bindings/c-abi/include';if($LASTEXITCODE -ne 0){Stop-Here '锁定 Rust 子模块 C ABI 头文件归档失败。'}}finally{Pop-Location}
+& $tarExe -xf $abiTar -C $stage;if($LASTEXITCODE -ne 0){Stop-Here 'ABI include 归档解包失败。'}
+$header=Join-Path $stage 'third_party\privatedocs-core\bindings\c-abi\include\wanning_privatedocs.h';if(!(Test-Path -LiteralPath $header -PathType Leaf)){Stop-Here 'ABI include 归档未包含所需头文件。'}
+$abiHash=(Get-FileHash $abiTar -Algorithm SHA256).Hash.ToLowerInvariant()
+@("source_commit=$commit","core_commit=$coreCommit","core_sha256=$coreHash","core_include_sha256=$abiHash","release_version=0.1.1","version_code=2")|Set-Content -LiteralPath (Join-Path $stage 'C7-BUILD-INPUT.txt') -Encoding ascii
+$archive=Join-Path $tempRoot 'source-with-core.tar.gz';Push-Location $stage;try{& $tarExe -czf $archive .;if($LASTEXITCODE -ne 0){Stop-Here 'Windows 原生 tar 打包失败。'}}finally{Pop-Location}
+$sourceHash=(Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+$abiHashFile=Join-Path $tempRoot 'core-abi-include.sha256';"$abiHash  core-abi-include.tar"|Set-Content -LiteralPath $abiHashFile -Encoding ascii
+& $ssh @sshArgs $target "mkdir -p '$remote'"
+if($LASTEXITCODE -ne 0){Stop-Here '无法创建项目专用远端运行目录。'}
+foreach($item in @(@{path=$archive;name='source-with-core.tar.gz';hash=$sourceHash},@{path=$abiTar;name='core-abi-include.tar';hash=$abiHash})){$part="$remote/$($item.name).partial";& $scp @scpArgs $item.path "${target}:$part";if($LASTEXITCODE -ne 0){Stop-Here "SCP 传输失败，保留远端 partial：$($item.name)"};$remoteHash=(& $ssh @sshArgs $target "sha256sum '$part' | cut -d ' ' -f1").Trim();if($LASTEXITCODE -ne 0 -or $remoteHash -ne $item.hash){Stop-Here "远端 SHA 不一致，保留 partial：$($item.name)"};& $ssh @sshArgs $target "test ! -e '$remote/$($item.name)' && mv -- '$part' '$remote/$($item.name)'";if($LASTEXITCODE -ne 0){Stop-Here "拒绝覆盖已存在远端输入：$($item.name)"}}
+$archiveHashFile=Join-Path $tempRoot 'source-with-core.sha256';"$sourceHash  source-with-core.tar.gz"|Set-Content -LiteralPath $archiveHashFile -Encoding ascii
+Write-Host "源码提交：$commit；Rust 子模块：$coreCommit"
+Write-Host "源码归档 SHA-256：$sourceHash；ABI include SHA-256：$abiHash；Rust 静态库 SHA-256：$coreHash"
+Write-Host "远端输入已逐文件复核：$remote。Windows tar 与 Git for Windows OpenSSH 版本/路径已固定。"

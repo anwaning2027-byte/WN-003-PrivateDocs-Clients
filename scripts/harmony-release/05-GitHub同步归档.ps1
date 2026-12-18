@@ -1,3 +1,4 @@
+#requires -Version 7.0
 param([string]$ConfigPath = (Join-Path $PSScriptRoot 'config.local.json'),[switch]$UploadReleasePacks)
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $c=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
@@ -20,24 +21,32 @@ if($LASTEXITCODE -ne 0 -or $status){throw '请先提交并同步源码；拒绝�
 Confirm-RemoteMain
 if(!$UploadReleasePacks){Write-Host '源码私有仓库同步和回读通过；未上传发行包。'; return}
 $signed=[string]$c.LocalSignedDirectory; $unsigned=[string]$c.LocalUnsignedDirectory
-$required=@('SIGNED-SHA256SUMS.txt','SIGNING-ACCEPTANCE.md')
+$required=@('SIGNED-SHA256SUMS.txt','C7-PRIVATE-ARCHIVE-SHA256SUMS.txt','SIGNING-ACCEPTANCE.md')
 foreach($n in $required){if(!(Test-Path (Join-Path $signed $n))){throw "正式签名材料缺失：$n"}}
+$deviceAcceptance=Join-Path $repo 'docs\C7-DEVICE-ACCEPTANCE.md'
+if(!(Test-Path -LiteralPath $deviceAcceptance)){throw '缺少所有者确认的 C7 真机验收记录。'}
+$provenance=Join-Path $repo 'docs\C7-PROVENANCE.md'
+if(!(Test-Path -LiteralPath $provenance)){throw '缺少脱敏 C7 溯源记录。'}
+$remoteSums=Join-Path $unsigned 'REMOTE-SHA256SUMS.txt'
+if(!(Test-Path -LiteralPath $remoteSums)){$remoteSums=Join-Path $unsigned 'SHA256SUMS.txt'}
 $apps=@(Get-ChildItem -LiteralPath $signed -File -Filter 'PrivateDocs-0.1.1-*-arm64-release-signed.app')
 if($apps.Count -ne 2){throw '需要恰好两份 phone/tablet 签名发行包。'}
 $assets=@()
 foreach($f in $apps){$assets+=$f.FullName}
-$assets+=@((Join-Path $signed 'SIGNED-SHA256SUMS.txt'),(Join-Path $signed 'SIGNING-ACCEPTANCE.md'),(Join-Path $unsigned 'build.log'),(Join-Path $unsigned 'build.exit'),(Join-Path $unsigned 'hvigor-version.txt'),(Join-Path $unsigned 'BUILD-METADATA.txt'),(Join-Path $unsigned 'REMOTE-SHA256SUMS.txt'))
+$assets+=@((Join-Path $signed 'SIGNED-SHA256SUMS.txt'),(Join-Path $signed 'C7-PRIVATE-ARCHIVE-SHA256SUMS.txt'),(Join-Path $signed 'SIGNING-ACCEPTANCE.md'),$deviceAcceptance,$provenance,(Join-Path $unsigned 'build.log'),(Join-Path $unsigned 'build.exit'),(Join-Path $unsigned 'hvigor-version.txt'),(Join-Path $unsigned 'BUILD-METADATA.txt'),$remoteSums)
 foreach($path in $assets){if(!(Test-Path -LiteralPath $path -PathType Leaf)){throw "缺少发行归档文件：$path"}}
 $sum=Join-Path $signed 'SIGNED-SHA256SUMS.txt'
 foreach($f in $apps){$hash=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant();if(!(Select-String -LiteralPath $sum -SimpleMatch $hash -Quiet)){throw "签名包哈希未列入清单：$($f.Name)"}}
+$archiveSum=Join-Path $signed 'C7-PRIVATE-ARCHIVE-SHA256SUMS.txt'
+foreach($f in $apps){$hash=(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant();$expectedLine="$hash  $($f.Name)";if(!(Select-String -LiteralPath $archiveSum -SimpleMatch $expectedLine -Quiet)){throw "私有归档相对路径清单缺少准确条目：$($f.Name)"}}
 $report=Join-Path $repo 'docs\C7-HARMONY-RELEASE-ARTIFACTS.md'
 if(Test-Path $report){throw 'C7 发行报告已存在；拒绝覆盖历史记录。'}
-$lines=@('# WN-003 HarmonyOS 0.1.1 / 2 · 发行候选归档','','- 私有仓库：`'+$c.GithubRepository+'`','- Bundle Name：`online.anwaning.privatedocs.native`','- APP ID：`6917624484363315056`','- 华为 Release 证书 SHA-256：`'+$c.ReleaseCertificateSha256+'`','- 本报告只记录签名验收和归档，不声称真机验收或上架已完成。','','| 文件 | 字节 | SHA-256 |','| --- | ---: | --- |')
+$lines=@('# WN-003 HarmonyOS 0.1.1 / 2 · 私有发行归档','','- 私有仓库：`'+$c.GithubRepository+'`','- Bundle Name：`online.anwaning.privatedocs.native`','- APP ID：`6917624484363315056`','- 华为 Release 证书 SHA-256：`'+$c.ReleaseCertificateSha256+'`','- 实际构建源码提交：`3e19643f95802d4c5e04c0838462d9c49b9f98b6`（tag target 固定该提交）。','- 发行工具/文档提交：`'+(git -C $repo rev-parse HEAD).Trim()+'`；与安装包源码基线分开。','- 手机和平板完整 P0 矩阵：所有者报告通过；设备型号/系统版本未提供，详情见 C7-DEVICE-ACCEPTANCE.md。','- AppGallery Connect：手机已通过预审并提交，当前等待审核；不表示已审核通过或正式上架。平板提交状态未提供。','- 此 Release 是私有归档，不代表 AppGallery Connect 已审核通过或正式上架。','','| 文件 | 字节 | SHA-256 |','| --- | ---: | --- |')
 foreach($f in $apps){$lines+='| `'+$f.Name+'` | '+$f.Length+' | `'+(Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+'` |'}
 $lines+=@('','构建日志、Hvigor 版本、构建元数据、签名验收报告及哈希清单随本私有 GitHub Release 保存。')
 $lines|Set-Content -LiteralPath $report -Encoding utf8
 $notes=Join-Path $env:TEMP 'wn003-harmony-c7-release-notes.md'
-@('# WN-003 HarmonyOS 0.1.1 / 2','','已签名 Release App Pack、构建日志、SHA-256 清单及签名验收记录。设备和商店状态以仓库 C7 报告为准。')|Set-Content -LiteralPath $notes -Encoding utf8
+@('# WN-003 HarmonyOS 0.1.1 / 2 · Private archive','','phone/tablet signed App Packs, build evidence, SHA-256 manifests and owner-reported full P0 device acceptance. This private repository archive does not mean AppGallery review or publishing is complete.')|Set-Content -LiteralPath $notes -Encoding utf8
 $tag='wn003-harmonyos-0.1.1-build2'
 gh release view $tag --repo $c.GithubRepository 2>$null
 if($LASTEXITCODE -eq 0){throw "Release $tag 已存在；拒绝覆盖，须先人工比对远端资产。"}
@@ -47,7 +56,10 @@ if($LASTEXITCODE -ne 0){throw 'C7 发行报告提交失败。'}
 git -C $repo push origin main
 if($LASTEXITCODE -ne 0){throw 'C7 发行报告推送失败。'}
 Confirm-RemoteMain
-gh release create $tag @assets --repo $c.GithubRepository --title 'HarmonyOS 0.1.1 (2)' --notes-file $notes
+$sourceCommit='3e19643f95802d4c5e04c0838462d9c49b9f98b6'
+git -C $repo cat-file -e "$sourceCommit^{commit}"
+if($LASTEXITCODE -ne 0){throw 'C7 实际构建源码提交对象不可用；拒绝创建 Release tag。'}
+gh release create $tag @assets --repo $c.GithubRepository --target $sourceCommit --title 'HarmonyOS 0.1.1 (2) · 私有发行归档' --notes-file $notes
 if($LASTEXITCODE -ne 0){throw '私有 GitHub Release 上传失败。'}
 $readback=Join-Path $env:TEMP ($tag+'-readback')
 if(Test-Path $readback){throw '回读临时目录已存在，避免覆盖。'}

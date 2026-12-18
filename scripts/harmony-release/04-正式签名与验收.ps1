@@ -1,3 +1,4 @@
+#requires -Version 7.0
 param([string]$ConfigPath = (Join-Path $PSScriptRoot 'config.local.json'))
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $c=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json

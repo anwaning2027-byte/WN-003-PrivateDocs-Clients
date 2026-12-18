@@ -1,3 +1,4 @@
+#requires -Version 7.0
 param([string]$ConfigPath = (Join-Path $PSScriptRoot 'config.local.json'),[switch]$Execute,[string]$Confirmation='')
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $c=Get-Content -LiteralPath $ConfigPath -Raw|ConvertFrom-Json
@@ -7,11 +8,12 @@ foreach($root in $roots){
   if(!(Test-Path -LiteralPath $root -PathType Container)){continue}
   $full=(Resolve-Path -LiteralPath $root).Path
   if($full -notmatch '\\HarmonyOS\\WN-003\\Release\\(Signed|Unsigned)\\2026-12-16-C5-Phone-Tablet$'){throw "清理路径不在精确白名单内：$full"}
+  if((Get-Item -LiteralPath $full).Attributes -band [IO.FileAttributes]::ReparsePoint){throw "清理根目录为重解析点，停止：$full"}
   $candidates+=Get-ChildItem -LiteralPath $full -File | Where-Object { $_.Name -match '^PrivateDocs-C5-0\.1\.0-(phone|tablet)-arm64-release-(signed|unsigned)\.(app|hap)$' }
 }
 if(!$candidates){Write-Host '没有找到白名单内的旧 C5 安装包。'; return}
 Write-Host '待清理预览（本脚本默认只预览）：'
-$candidates|Select-Object FullName,Length,@{n='SHA256';e={(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}}|Format-Table -AutoSize
+$candidates|ForEach-Object{if($_.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "候选文件为重解析点，停止：$($_.FullName)"};[pscustomobject]@{FullName=$_.FullName;Length=$_.Length;SHA256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}}|Format-Table -AutoSize
 if(!$Execute){Write-Host '未删除任何文件。仅在新版签名、真机验收、GitHub 回读和恢复校验全部通过后，才可显式执行。'; return}
 if($Confirmation -cne 'DELETE_OLD_C5_HARMONY_PACKS_AFTER_C7_ACCEPTANCE'){throw '确认短语不匹配；未删除文件。'}
 if(!(Test-Path -LiteralPath ([string]$c.LocalSignedDirectory)) -or !(Test-Path -LiteralPath (Join-Path $c.LocalSignedDirectory 'SIGNED-SHA256SUMS.txt'))){throw '缺少 C7 签名包或验收清单。'}
