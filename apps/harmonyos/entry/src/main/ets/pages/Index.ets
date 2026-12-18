@@ -1,4 +1,5 @@
 import { common, Want } from '@kit.AbilityKit';
+import { LengthMetrics } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import { Palette, light, darkPalette, scenarios, Scenario } from '../Design';
 import { EditorScreen, HiddenPanel, PlanPanel } from '../Editor';
@@ -281,7 +282,7 @@ struct Index {
     ForEach(PRIVACY_POLICY_SECTIONS,(section:PrivacyPolicySection)=>{
       Column({space:7}){
         Text(section.title).fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
-        Text(section.content).fontColor(this.palette().text).lineSpacing(6)
+        Text(section.content).fontColor(this.palette().text).lineSpacing(LengthMetrics.vp(6))
       }.width('100%').alignItems(HorizontalAlign.Start).padding(13).borderRadius(14)
         .backgroundColor(this.palette().surface).border({width:1,color:this.palette().border})
     },(section:PrivacyPolicySection)=>section.title)
