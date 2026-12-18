@@ -63,22 +63,21 @@ if(Test-Path -LiteralPath $report){$existingReport=Get-Content -LiteralPath $rep
 $notes=Join-Path $env:TEMP 'wn003-harmony-c7-release-notes.md'
 @('# WN-003 HarmonyOS 0.1.1 / 2 · Private archive','','phone/tablet signed App Packs, build evidence, SHA-256 manifests and owner-reported full P0 device acceptance. AppGallery phone status: waiting for review. This private repository archive does not mean AppGallery review or publishing is complete.','GitHub blocks the .app extension. Each App Pack is uploaded byte-for-byte with a .app.zip suffix; remove only the final .zip suffix after download to restore the original .app filename.')|Set-Content -LiteralPath $notes -Encoding utf8
 $tag='wn003-harmonyos-0.1.1-build2'
-gh release view $tag --repo $c.GithubRepository 2>$null
-if($LASTEXITCODE -eq 0){throw "Release $tag 已存在；拒绝覆盖，须先人工比对远端资产。"}
+$sourceCommit='3e19643f95802d4c5e04c0838462d9c49b9f98b6'
+$existingReleaseJson=gh release view $tag --repo $c.GithubRepository --json tagName,targetCommitish 2>$null
+$releaseExists=$LASTEXITCODE -eq 0
+if($releaseExists){$existingRelease=$existingReleaseJson|ConvertFrom-Json;if($existingRelease.tagName -ne $tag -or $existingRelease.targetCommitish -ne $sourceCommit){throw '同名 Release 的 tag/source commit 与冻结基线不符；拒绝更改。'}}
 git -C $repo add -- docs/C7-HARMONY-RELEASE-ARTIFACTS.md
 $reportChanges=git -C $repo status --porcelain=v1 -- docs/C7-HARMONY-RELEASE-ARTIFACTS.md
 if($reportChanges){git -C $repo commit -m 'Record C7 HarmonyOS signed release candidate';if($LASTEXITCODE -ne 0){throw 'C7 发行报告提交失败。'};git -C $repo push origin main;if($LASTEXITCODE -ne 0){throw 'C7 发行报告推送失败。'};Confirm-RemoteMain}
-$sourceCommit='3e19643f95802d4c5e04c0838462d9c49b9f98b6'
 git -C $repo cat-file -e "$sourceCommit^{commit}"
 if($LASTEXITCODE -ne 0){throw 'C7 实际构建源码提交对象不可用；拒绝创建 Release tag。'}
 $uploadDir=Join-Path $env:TEMP ($tag+'-upload-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $uploadDir|Out-Null
 $uploadAssets=@()
 foreach($path in $assets){$f=Get-Item -LiteralPath $path;if($f.Extension -eq '.app'){$upload=Join-Path $uploadDir ($f.Name+'.zip');Copy-Item -LiteralPath $f.FullName -Destination $upload;if((Get-FileHash $upload -Algorithm SHA256).Hash -ne (Get-FileHash $f.FullName -Algorithm SHA256).Hash){throw "App Pack 上传暂存副本字节不一致：$($f.Name)"};$uploadAssets+=$upload}else{$uploadAssets+=$path}}
-gh release create $tag @uploadAssets --repo $c.GithubRepository --target $sourceCommit --title 'HarmonyOS 0.1.1 (2) · 私有发行归档' --notes-file $notes
-if($LASTEXITCODE -ne 0){throw '私有 GitHub Release 上传失败。'}
-$readback=Join-Path $env:TEMP ($tag+'-readback')
-if(Test-Path $readback){throw '回读临时目录已存在，避免覆盖。'}
+if(!$releaseExists){gh release create $tag @uploadAssets --repo $c.GithubRepository --target $sourceCommit --title 'HarmonyOS 0.1.1 (2) · 私有发行归档' --notes-file $notes;if($LASTEXITCODE -ne 0){throw '私有 GitHub Release 上传失败。'}}
+$readback=Join-Path $env:TEMP ($tag+'-readback-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $readback|Out-Null
 gh release download $tag --repo $c.GithubRepository --dir $readback
 if($LASTEXITCODE -ne 0){throw 'GitHub Release 回读下载失败。'}

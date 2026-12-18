@@ -47,3 +47,7 @@
 - 产品构建输入提交固定为 `3e19643f95802d4c5e04c0838462d9c49b9f98b6`；发行工具和收尾文档使用后续独立提交，不能将后者写成安装包源码输入。
 - C5 / C7 手机和平板包均以只读 Huawei `verify-app` 再次读回；四包叶证书 SHA-256 与 WN-003 正式证书相同，提取的 Profile 均与本地 Release Profile SHA-256 一致。无重新签名。
 - 远端完整合并输入归档 SHA-256 为 `9ca52246321049060c5baea5dc3b3a1e3dfe4b513d092628eb48f4023209800a`。本机长期留存的基线、ABI include、Index 增量组件可逐一校验；完整合并 tar 回传受低速链路影响，若未完成，不宣称本机具备原始 tar 的逐字节恢复能力。云服务器销毁仍须等最终报告确认。
+
+## 发行收尾状态
+
+C7 phone/tablet 正式包已归档至私有客户端仓库 Release `wn003-harmonyos-0.1.1-build2`。GitHub API 服务端 SHA-256 digest 与本机逐项相同，但实际下载遇到资产 CDN TLS 握手超时，恢复验证未通过。手机 AppGallery 状态为等待审核，未记录为审核通过。完整清理门禁和待办见 `C7-CLOSEOUT.md`。

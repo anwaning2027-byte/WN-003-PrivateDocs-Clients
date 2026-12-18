@@ -1,0 +1,59 @@
+# WN-003 C7 HarmonyOS 发行收尾报告
+
+**状态：`CANDIDATE_ARCHIVED`；GitHub 下载恢复验证 `BLOCKED`。**
+
+## 阶段结果
+
+| 项目 | 状态 | 证据/说明 |
+| --- | --- | --- |
+| 产品源码基线 | PASS | 构建输入为 `3e19643f95802d4c5e04c0838462d9c49b9f98b6`；Rust 子模块 `7c182411c4e09fca2dc3f287ed9d4b3eb638828f`。 |
+| 构建与版本 | PASS（既有证据复核） | 无重新构建；0.1.1 / versionCode 2；build.exit 为 0；Hvigor 6.26.22；构建元数据记录 CLI ZIP 与 Rust 归档 SHA。 |
+| 正式签名 | PASS（只读复核） | 手机/平板包 SHA 与本机清单一致；Huawei verify-app 和 Profile/证书指纹读回匹配。未重签。签名器曾提示 outproof/codesign block 警告，尽管 verify-app 返回成功；继续以华为市场审核结果为准。 |
+| App Pack 静态结构 | PASS（只读复核） | 两包 versionName 0.1.1、versionCode 2、正确 Bundle/deviceType、Release、零 requestPermissions、ArkTS、arm64-v8a 与 ZIP CRC。 |
+| 真机验收 | PASS（所有者报告） | 所有者确认手机、平板完整 P0 矩阵通过；不重复人工测试。设备型号、HarmonyOS 版本、逐项截图/日志未提供。 |
+| AppGallery Connect | PENDING | 手机已通过预审、提交应用市场，当前“等待审核”；不等于审核通过或已上架。平板市场提交状态未知。 |
+| 发行脚本修复 | PASS（静态/预览） | PowerShell 7 明确约束、SSH 主机固定、ssh/scp/sftp 端口参数分别处理、C ABI 子模块归档、CLI 嵌套目录检查、Bash set-u 变量修复、SFTP partial 续传、已有 Release/tag 固定与安全恢复。未重新跑云构建、签名或真机测试。 |
+| 私有源码同步 | PASS | 私有仓库 `anwaning2027-byte/WN-003-PrivateDocs-Clients`，main 回读与本机一致。 |
+| 私有发行归档 | PASS | 私有 Release `wn003-harmonyos-0.1.1-build2`，tag 指向产品源码提交 `3e19643f95802d4c5e04c0838462d9c49b9f98b6`；12 项附件已上传。GitHub 不接受 `.app` 后缀，两个 App Pack 以 `.app.zip` 名称保存原始字节，未重新压缩；去除末尾 `.zip` 即恢复原 `.app`。 |
+| GitHub 服务端 SHA-256 | PASS | GitHub Release API 为每项附件提供 SHA-256；12 项服务端 digest 与本地文件逐项一致（见下表）。此结果不是下载恢复验证。 |
+| GitHub 下载恢复 | BLOCKED | `gh release download` 在 GitHub Release 资产 CDN 卡住；直接 API 读回也遇到 TLS 握手超时。未取得完整本地下载副本，故没有宣称恢复通过。仅尝试有限路径，没有无限重试。 |
+| C5 旧包删除 | PENDING | 六个旧包、64,008,978 字节已逐项预览并生成清单；本轮未删除，等待所有者审阅确认。 |
+| 临时文件清理 | PENDING | 三个 `.partial` 残留已逐项记录；不完整构建归档 partial 保留作为证据。未删除文件。 |
+| 云端目录清理/服务器销毁 | PENDING | 07 脚本只做了进程/路径状态检查，未删除远端目录或销毁 Droplet。因完整合并源码 tar 未回传且 GitHub 下载恢复未完成，保留云端 RunId 数据。 |
+
+## 本机正式签名包
+
+| 设备 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| phone | 8,183,205 | `b935d48592d4ae72b45955cbf9517854eb0cbaad0de22e1b993136b542c0dc16` |
+| tablet | 8,183,206 | `6b7eb6ea40687fd6cea5a962dca6bcc5862cd3a217e93df49436592e07f000cb` |
+
+## GitHub Release 远端摘要与本机比对
+
+| 附件 | 字节 | GitHub SHA-256 = 本机 SHA-256 | 比对 |
+| --- | ---: | --- | --- |
+| `BUILD-METADATA.txt` | 276 | `b193126a496719adbecbebeec9cbb90b9e557ce1bf0cffc8a4c54cfa46965a2b` | PASS |
+| `build.exit` | 12 | `bde294368bfed77c2cddf8cec271d398aee9cdbab3b26e1059281bd33adb0120` | PASS |
+| `build.log` | 48276 | `25b5fd9e857df9167e1878dab98ba6e8134d76bd4bfc3554e59d16c173410380` | PASS |
+| `C7-DEVICE-ACCEPTANCE.md` | 1621 | `6968b410e2003604cfd2e20d4c8eca9caa0c0e32661e57570608c4f841cfe42f` | PASS |
+| `C7-PRIVATE-ARCHIVE-SHA256SUMS.txt` | 233 | `50cf20cc8be06c20e2b680d88998fca2476c8205ffa8909a043f5ffcf8f89a48` | PASS |
+| `C7-PROVENANCE.md` | 2829 | `f691dca325e0a924216c6290c30510f27edcfa34f8b0ead249461e0349fc39e4` | PASS |
+| `hvigor-version.txt` | 8 | `228695d53cff318f15da8ded5c3f5ea45df0cda05117ad12f08dbda5afe76db1` | PASS |
+| `PrivateDocs-0.1.1-phone-arm64-release-signed.app.zip` | 8183205 | `b935d48592d4ae72b45955cbf9517854eb0cbaad0de22e1b993136b542c0dc16` | PASS |
+| `PrivateDocs-0.1.1-tablet-arm64-release-signed.app.zip` | 8183206 | `6b7eb6ea40687fd6cea5a962dca6bcc5862cd3a217e93df49436592e07f000cb` | PASS |
+| `SHA256SUMS.txt` | 643 | `0581de564dc260591f5880201a2b8e983434d3e203210c4cdd73616be3711338` | PASS |
+| `SIGNED-SHA256SUMS.txt` | 381 | `02e2486ce11814296d3a2aabbc4e9176fed96f7892a3ba9346050f6db0f03f94` | PASS |
+| `SIGNING-ACCEPTANCE.md` | 1058 | `91586ed8bc0d67f89bd2915786a46b12bac40572eec6e790486760ef766b26f0` | PASS |
+
+## 关键提交
+
+- 产品构建源码：3e19643f95802d4c5e04c0838462d9c49b9f98b6。
+- C7 收尾与脚本修复已分别提交至私有仓库；最终仓库提交会在本报告对应 Git 记录中可查。
+- Release tag：wn003-harmonyos-0.1.1-build2。
+
+## 待办门禁
+
+1. 网络恢复后，从私有 Release 下载全部附件，去除两份 .app.zip 末尾 .zip，逐项重算 SHA-256；在此之前不得清理 C5 回滚包、传输 partial 或云端构建目录。
+2. 所有者审阅 docs/C7-CLEANUP-WHITELIST.md 后，另行明确授权是否删除六个 C5 包。
+3. 华为市场状态更新后，再补记手机审核结果；平板市场状态由所有者确认。
+4. 云端目录清理和 Droplet 销毁由所有者最终决定。
