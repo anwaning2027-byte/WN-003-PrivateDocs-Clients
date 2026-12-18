@@ -1,4 +1,5 @@
 .local/
+scripts/harmony-release/config.local.json
 artifacts/
 **/.build/
 **/.gradle/

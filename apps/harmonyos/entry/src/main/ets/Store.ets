@@ -4,10 +4,11 @@ import { BatchLine, Caps, CoreError, Encoding, Page, Paper, PdfPagePlan, PdfPlan
 import { Kernel } from './Kernel';
 import { Platform } from './Platform';
 import { Scenario } from './Design';
+import { PRIVACY_POLICY_VERSION } from './PrivacyPolicy';
 
 @Observed
 export class Store {
-  screen:AppScreen=AppScreen.Home;
+  screen:AppScreen=AppScreen.Privacy;
   tool:Tool=Tool.Mask;
   cap?:Caps;
   plan:Plan=new Plan();
@@ -46,6 +47,8 @@ export class Store {
   canUndo:boolean=false;
   canRedo:boolean=false;
   foreground:boolean=true;
+  privacyAccepted:boolean=false;
+  firstRunPrivacy:boolean=true;
   private session:string='0';
   private job:string='0';
   private cancelEarly:boolean=false;
@@ -56,8 +59,13 @@ export class Store {
   async start(platform:Platform):Promise<void>{
     this.platform=platform;
     await this.guard(async()=>{
-      this.cap=Kernel.caps();
-      await platform.start();
+      this.privacyAccepted=await platform.hasAcceptedPrivacy(PRIVACY_POLICY_VERSION);
+      this.firstRunPrivacy=!this.privacyAccepted;
+      this.screen=this.firstRunPrivacy?AppScreen.Privacy:AppScreen.Home;
+      if(this.privacyAccepted){
+        await platform.start();
+        this.cap=Kernel.caps();
+      }
     });
   }
   private async guard(action:()=>Promise<void>):Promise<void>{
@@ -75,6 +83,15 @@ export class Store {
     finally{clearInterval(timer);this.busy=false;this.job='0';}
   }
   go(screen:AppScreen):void{this.originalVisible=false;this.screen=screen;}
+  async acceptPrivacy():Promise<void>{
+    if(!this.platform)return;
+    try{
+      await this.platform.acceptPrivacy(PRIVACY_POLICY_VERSION);
+      await this.platform.start();
+      this.cap=Kernel.caps();
+      this.privacyAccepted=true;this.firstRunPrivacy=false;this.go(AppScreen.Home);
+    }catch(_e){this.notice='无法保存隐私政策确认状态，请检查设备存储后重试。';}
+  }
   setForeground(foreground:boolean):void{
     this.foreground=foreground;this.originalVisible=false;
     if(!foreground&&this.busy&&this.job!=='0')this.cancel();

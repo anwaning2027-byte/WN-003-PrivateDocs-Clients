@@ -4,7 +4,7 @@ import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { image } from '@kit.ImageKit';
 import { colorSpaceManager } from '@kit.ArkGraphics2D';
 import { systemShare } from '@kit.ShareKit';
-import { uniformTypeDescriptor as utd } from '@kit.ArkData';
+import { preferences, uniformTypeDescriptor as utd } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { pdfService } from '@kit.PDFKit';
 import { Caps, CoreError, Encoding, Pending, Plan, Product, Size, Source } from './Domain';
@@ -50,6 +50,15 @@ export class Platform {
         try{await fs.unlink(this.root+'/'+name);}catch(_e){}
       }
     }
+  }
+  async hasAcceptedPrivacy(policyVersion:string):Promise<boolean>{
+    const store=await preferences.getPreferences(this.context,'privatedocs-privacy');
+    return (await store.get('acceptedPolicyVersion',''))===policyVersion;
+  }
+  async acceptPrivacy(policyVersion:string):Promise<void>{
+    const store=await preferences.getPreferences(this.context,'privatedocs-privacy');
+    await store.put('acceptedPolicyVersion',policyVersion);
+    await store.flush();
   }
   private temp(extension:string):string{
     return this.root+'/'+util.generateRandomUUID()+'.'+extension;

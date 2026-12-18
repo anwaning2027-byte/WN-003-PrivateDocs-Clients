@@ -10,4 +10,4 @@
 
 HarmonyOS NEXT 使用独立包标识。按照所有者提供的开发者中心约束，选择 native 作为后缀，避开 harmony、ohos 等保留段。后续在获准的构建环境配置 DevEco 签名时，以华为平台成功注册的包名为准，核对工程 bundleName、Provision Profile 和 HAP 的包名一致。若注册结果有变，提交所有者确认后更新工程与本表。 [华为包名配置](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/application-component-configuration-stage/) · [华为签名包名核对](https://developer.huawei.com/consumer/en/doc/harmonyos-faqs-V2/faq-debugging-and-running-0000001122066466-V2/)
 
-HarmonyOS NEXT 登记名称为「隐私文档」。首发暂定仅支持手机，entry 模块 deviceTypes 为 phone。平板适配在完成云真机验证后由所有者决定。签名前需在开发者中心核对 APP ID、Bundle Name 和调试 Profile。
+HarmonyOS NEXT 登记名称为「隐私文档」。手机与平板采用相同源码和独立 deviceTypes Release 构建；C5 平板云真机已由所有者确认无问题。当前 C7 候选包名不变，拟发 0.1.1／构建号 2，提交前仍须在 AppGallery Connect 核对版本登记与审核状态。签名前需核对 APP ID、Bundle Name 和对应 Profile。

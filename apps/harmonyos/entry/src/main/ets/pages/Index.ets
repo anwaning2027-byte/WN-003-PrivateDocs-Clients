@@ -5,6 +5,7 @@ import { EditorScreen, HiddenPanel, PlanPanel } from '../Editor';
 import { Store } from '../Store';
 import { Platform } from '../Platform';
 import { AppScreen, BatchLine, Paper, PickMode, Plan, Size, Source, Pending, Tool, bytesLabel, errorText } from '../Domain';
+import { PRIVACY_POLICY_VERSION, PRIVACY_POLICY_SECTIONS, PrivacyPolicySection } from '../PrivacyPolicy';
 
 @Entry
 @Component
@@ -25,6 +26,7 @@ struct Index {
   private handleForeground():void{this.model.setForeground(this.foreground);}
   onBackPress():boolean{
     if(this.prompt||this.full){this.prompt='';this.full=false;return true;}
+    if(this.model.firstRunPrivacy)return true;
     if(this.model.screen===AppScreen.Home)return false;
     this.back();return true;
   }
@@ -48,7 +50,7 @@ struct Index {
       case AppScreen.Batch:return '批量处理';
       case AppScreen.Queue:return '任务队列';
       case AppScreen.About:return '关于';
-      case AppScreen.Privacy:return '隐私承诺';
+      case AppScreen.Privacy:return '隐私政策';
       default:return '结果';
     }
   }
@@ -76,7 +78,7 @@ struct Index {
   }
   @Builder header(){
     Row({space:4}){
-      if(this.model.screen===AppScreen.Home){
+      if(this.model.screen===AppScreen.Home||this.model.firstRunPrivacy){
         Image($rawfile('runtime/samples/brand.png')).width(36).height(36).accessibilityLevel('no')
       }else{
         Button('‹').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
@@ -274,15 +276,26 @@ struct Index {
     }
   }
   @Builder privacy(){
-    Text('隐私承诺').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
-    Text('图片处理在设备内完成。无账号、广告、内购和遥测。你决定是否保存或分享副本。系统可能先下载云端文件。').fontColor(this.palette().text)
-    Text('不透明色块替换选区内的画面；马赛克和模糊只弱化视觉信息。').fontColor(this.palette().muted)
-    HiddenPanel({palette:this.palette()})
+    Text('隐私政策').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+    Text('晚宁共创计划 · WN-003 · 政策版本 '+PRIVACY_POLICY_VERSION).fontColor(this.palette().muted)
+    ForEach(PRIVACY_POLICY_SECTIONS,(section:PrivacyPolicySection)=>{
+      Column({space:7}){
+        Text(section.title).fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
+        Text(section.content).fontColor(this.palette().text).lineSpacing(6)
+      }.width('100%').alignItems(HorizontalAlign.Start).padding(13).borderRadius(14)
+        .backgroundColor(this.palette().surface).border({width:1,color:this.palette().border})
+    },(section:PrivacyPolicySection)=>section.title)
+    Text('线上隐私声明：anwaning.online/legal/apps/privatedocs').fontColor(this.palette().muted)
+    Text('政策全文随应用提供，可在离线状态阅读。').fontColor(this.palette().muted)
+    if(this.model.firstRunPrivacy){
+      Text('首次使用前，请阅读以上政策。确认后，应用会在本机记录政策版本；政策版本更新时会再次提示。').fontColor(this.palette().text)
+      this.action('我已阅读并同意，继续使用',()=>this.model.acceptPrivacy(),true)
+    }
   }
   @Builder about(){
     Text('关于隐私文档').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
-    Text('晚宁共创计划 #003 · 客户端候选 0.1.0 · Rust 内核 0.1.0 · ABI 1.0').fontColor(this.palette().muted)
-    this.action('隐私声明（离线）',()=>this.model.go(AppScreen.Privacy))
+    Text('晚宁共创计划 #003 · 客户端候选 0.1.1 · Rust 内核 0.1.0 · ABI 1.0').fontColor(this.palette().muted)
+    this.action('隐私政策（离线全文）',()=>this.model.go(AppScreen.Privacy))
     this.action('开源内核与许可证（离线）',()=>this.licenses())
     this.action('反馈与建议',()=>{this.prompt='feedback';})
     Text('晚风轻起 · 宁静致远').fontColor(this.palette().warm)
@@ -364,14 +377,16 @@ struct Index {
         this.header()
         if(!this.foreground){
           Text('预览已隐藏').fontColor(this.palette().muted).textAlign(TextAlign.Center).layoutWeight(1).width('100%')
-        }else{this.content()}
+        }else{
+          Column(){this.content()}.layoutWeight(1).width('100%').constraintSize({maxWidth:1040})
+        }
         if(this.model.busy&&this.model.screen!==AppScreen.Queue){
           Row({space:8}){LoadingProgress().width(25).height(25)
             Text('处理中 '+this.model.progress.done+' / '+this.model.progress.total).fontColor(this.palette().text).layoutWeight(1)
             this.action('取消',()=>this.model.cancel())
           }.padding(9).width('100%')
         }
-      }.width('100%').height('100%')
+      }.width('100%').height('100%').alignItems(HorizontalAlign.Center)
       if(this.foreground&&this.full){
         Column({space:9}){
           Row(){Text('结果预览').fontColor(this.palette().text).layoutWeight(1)
