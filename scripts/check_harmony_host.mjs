@@ -119,3 +119,87 @@ describe('HarmonyOS editor touch dispatch on host', () => {
     assert.equal(edits.length, 1);
   });
 });
+
+// C8 host projection: run the actual Store logic, substitute only platform/native boundaries.
+const storeText = await read('Store');
+const policy = asData(await read('PrivacyPolicy'));
+const storeCode = storeText.slice(storeText.indexOf('export class Store'));
+const {Store, calls} = await import(asData(
+  "import {Plan,Paper,AppScreen,Progress,Tool,PickMode,CoreError} from "+JSON.stringify(domain)+";\n"+
+  "import {PRIVACY_POLICY_VERSION} from "+JSON.stringify(policy)+";\n"+
+  "export const calls:string[]=[];\n"+
+  "const Kernel={caps:()=>({edge:4096}),cancel:(id:string)=>calls.push('cancel '+id),release:(id:string)=>calls.push('release '+id)};\n"+
+  storeCode
+));
+const { AppScreen } = await import(domain);
+const { PRIVACY_POLICY_VERSION } = await import(policy);
+function storage(value='') {
+  return {value, writes:0, starts:0, reads:0,
+    async hasAcceptedPrivacy(v){this.reads++;return this.value===v},
+    async acceptPrivacy(v){this.writes++;this.value=v},
+    async start(){this.starts++}};
+}
+describe('C8 privacy gates and continuity',()=>{
+  it('reject, restart, reconsider and double-tap',async()=>{
+    const disk=storage(), a=new Store();
+    await a.start(disk); a.declinePrivacy(); await a.acceptPrivacy();
+    assert.equal(a.declined,true);assert.equal(disk.starts+disk.writes,0);
+    assert.equal(a.cap,undefined); assert.equal(a.screen,AppScreen.Privacy);
+    const b=new Store();await b.start(disk);assert.equal(b.firstRunPrivacy,true);
+    b.declinePrivacy(); b.declined=false;
+    await Promise.all([b.acceptPrivacy(),b.acceptPrivacy()]);
+    assert.equal(b.screen,AppScreen.Home); assert.equal(disk.writes,1);
+    const fresh=new Store();await fresh.start(disk);
+    assert.equal(fresh.firstRunPrivacy,false);assert.equal(disk.writes,1);
+  });
+  it('different policy, background and persistence failure remain gated',async()=>{
+    const disk=storage('earlier'), a=new Store();await a.start(disk);
+    a.setForeground(false);await a.acceptPrivacy();assert.equal(disk.starts,0);
+    a.setForeground(true);disk.acceptPrivacy=async()=>{throw new Error('storage')};
+    await a.acceptPrivacy();assert.equal(a.firstRunPrivacy,true);assert.equal(a.cap,undefined);
+    assert.equal(a.screen,AppScreen.Privacy);assert.ok(a.notice);
+  });
+  it('C7 entry does not imply explicit consent; Back handler cannot write consent',async()=>{
+    const ui=await read('pages/Index'), platform=await read('Platform');
+    assert.ok(!platform.includes("'acceptedPolicyVersion'"));
+    assert.equal(platform.split("'explicitConsentPolicyV2'").length-1,2);
+    assert.equal(ui.split('this.model.acceptPrivacy()').length-1,1);
+    assert.doesNotMatch(ui.slice(ui.indexOf('onBackPress()'),ui.indexOf('private back()')),/acceptPrivacy/);
+    assert.match(ui,/Button\('不同意'/);
+  });
+  it('does not cancel a native job or restart session on reattachment',async()=>{
+    const disk=storage(PRIVACY_POLICY_VERSION), s=new Store(); await s.start(disk);
+    s.screen=AppScreen.Queue;s.originalVisible=true;s.job='17';s.busy=true;
+    s.lines=[{saved:'fixture'}];s.progress.done=3;s.result={pages:2};s.pending=[{}];
+    s.setForeground(false);await s.start(storage());s.setForeground(true);
+    assert.equal(s.originalVisible,false);assert.equal(s.screen,AppScreen.Queue);
+    assert.equal(s.progress.done,3);assert.equal(s.lines[0].saved,'fixture');
+    assert.equal(s.result.pages,2);assert.equal(s.pending.length,1);
+    assert.equal(s.platform,disk);assert.equal(disk.starts,1);assert.deepEqual(calls,[]);
+    s.cancel();assert.deepEqual(calls,['cancel 17']);
+  });
+  it('preserves source anchor and committed masks across width and height changes',()=>{
+    const {screen:s,edits}=editorFixture();s.zoom=3;s.panX=12;s.panY=-12;
+    const original=JSON.stringify(s.store.plan);
+    const centre=()=>[(s.canvasWidth/2-s.left())/s.canvasScale(),(s.canvasHeight/2-s.top())/s.canvasScale()];
+    const initial=centre();
+    for (const [w,h] of [[850,620],[360,290],[480,280],[200,310]]){
+      s.resizeCanvas(w,h);
+      assert.ok(centre().every((v,i)=>Math.abs(v-initial[i])<1e-6));
+      assert.equal(s.zoom,3); assert.equal(JSON.stringify(s.store.plan),original);
+    }
+    s.zoom=1;s.panX=0;s.panY=0;
+    event(s,0,[p(1,100,155)]);event(s,2,[p(1,120,165)]);
+    s.resizeCanvas(340,210);event(s,1,[],[p(1,130,175)]);
+    assert.equal(edits.length,0);assert.equal(s.ghost,undefined);
+  });
+  it('responsive split and selected effect follow current plan after undo',()=>{
+    const {screen:s}=editorFixture();
+    for(const [w,h,half,wide] of [[320,640,false,false],[910,650,false,true],[800,910,true,false],[810,650,true,true],[600,260,false,true]]){
+      s.viewWidth=w;s.viewHeight=h;s.halfFold=half;assert.equal(s.sideBySide(),wide);
+    }
+    s.selected=0;s.shape='blur';assert.equal(s.currentShape(),'solid');
+    assert.match(editor,/label:'租房',active:this.plan.watermark.text===/);
+    assert.match(editor,/@Prop active:boolean/);
+  });
+});
