@@ -2,7 +2,7 @@ import { common, Want } from '@kit.AbilityKit';
 import { LengthMetrics } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import { Palette, light, darkPalette, scenarios, Scenario } from '../Design';
-import { EditorScreen, HiddenPanel, PlanPanel } from '../Editor';
+import { ChoiceChip, EditorScreen, HiddenPanel, PlanPanel } from '../Editor';
 import { Store } from '../Store';
 import { Platform } from '../Platform';
 import { AppScreen, BatchLine, Paper, PickMode, Plan, Size, Source, Pending, Tool, bytesLabel, errorText } from '../Domain';
@@ -11,7 +11,10 @@ import { PRIVACY_POLICY_VERSION, PRIVACY_POLICY_SECTIONS, PrivacyPolicySection }
 @Entry
 @Component
 struct Index {
-  @State model: Store = new Store();
+  @State windowWidth:number=360;
+  @State windowHeight:number=640;
+  @StorageLink('halfFold') halfFold:boolean=false;
+  @StorageLink('sessionStore') model: Store = new Store();
   @StorageLink('foreground') @Watch('handleForeground') foreground: boolean=true;
   @StorageLink('darkMode') dark: boolean=false;
   @State prompt: string='';
@@ -27,9 +30,19 @@ struct Index {
   private handleForeground():void{this.model.setForeground(this.foreground);}
   onBackPress():boolean{
     if(this.prompt||this.full){this.prompt='';this.full=false;return true;}
-    if(this.model.firstRunPrivacy)return true;
+    if(this.model.notice){this.model.notice='';return true;}
+    if(this.model.firstRunPrivacy){
+      if(!this.model.busy)this.exitPrivacy();
+      return true;
+    }
+    if(this.model.pending.length){this.model.pending=[];return true;}
+    if(this.model.ratioPending||this.model.targetFailed){this.model.ratioPending=false;this.model.targetFailed=false;return true;}
     if(this.model.screen===AppScreen.Home)return false;
     this.back();return true;
+  }
+  private exitPrivacy():void{
+    const context=this.getUIContext().getHostContext() as common.UIAbilityContext;
+    context.terminateSelf().catch(()=>{this.model.notice='未退出，请使用系统返回键重试。';});
   }
   private back():void{
     if(this.model.busy){
@@ -71,11 +84,6 @@ struct Index {
       .backgroundColor(primary?this.palette().accent:this.palette().surface)
       .fontColor(primary?Color.White:this.palette().text).border({width:1,color:this.palette().border})
       .enabled(enabled).onClick(op)
-  }
-  @Builder pill(label:string,selected:boolean,op:()=>void){
-    Button(label,{type:ButtonType.Normal}).height(44).borderRadius(9)
-      .backgroundColor(selected?this.palette().selected:this.palette().surface)
-      .fontColor(this.palette().text).accessibilityDescription(selected?'已选中':'').onClick(op)
   }
   @Builder header(){
     Row({space:4}){
@@ -164,7 +172,7 @@ struct Index {
   }
   private rows():number[]{
     const a:number[]=[];
-    for(let i=0;i<this.model.pages.length;i+=2)a.push(i);
+    for(let i=0;i<this.model.pages.length;i+=this.windowWidth<480?1:2)a.push(i);
     return a;
   }
   @Builder pdf(){
@@ -175,19 +183,19 @@ struct Index {
     ForEach(this.rows(),(index:number)=>{
       Row({space:8}){
         this.pageCell(index)
-        if(index+1<this.model.pages.length){this.pageCell(index+1)}else{Blank().layoutWeight(1)}
+        if(this.windowWidth>=480){if(index+1<this.model.pages.length){this.pageCell(index+1)}else{Blank().layoutWeight(1)}}
       }.width('100%')
     },(index:number)=>String(index)+':'+this.model.pages[index].source.path)
     if(this.model.removed){this.action('撤销删除',()=>this.model.undoDrop())}
     Column({space:7}){
       Text('页面布局').fontColor(this.palette().text).fontWeight(FontWeight.Bold)
       Flex({wrap:FlexWrap.Wrap}){
-        this.pill('A4',this.model.paper.paper==='a4',()=>{this.model.paper=new Paper('a4',this.model.paper.orientation,this.model.paper.margin_points);})
-        this.pill('Letter',this.model.paper.paper==='letter',()=>{this.model.paper=new Paper('letter',this.model.paper.orientation,this.model.paper.margin_points);})
-        this.pill('纵向',this.model.paper.orientation==='portrait',()=>{this.model.paper=new Paper(this.model.paper.paper,'portrait',this.model.paper.margin_points);})
-        this.pill('横向',this.model.paper.orientation==='landscape',()=>{this.model.paper=new Paper(this.model.paper.paper,'landscape',this.model.paper.margin_points);})
-        this.pill('无边距',this.model.paper.margin_points===0,()=>{this.model.paper=new Paper(this.model.paper.paper,this.model.paper.orientation,0);})
-        this.pill('标准 24 pt',this.model.paper.margin_points===24,()=>{this.model.paper=new Paper(this.model.paper.paper,this.model.paper.orientation,24);})
+        ChoiceChip({label:'A4',active:this.model.paper.paper==='a4',palette:this.palette(),action:()=>{this.model.paper=new Paper('a4',this.model.paper.orientation,this.model.paper.margin_points);}})
+        ChoiceChip({label:'Letter',active:this.model.paper.paper==='letter',palette:this.palette(),action:()=>{this.model.paper=new Paper('letter',this.model.paper.orientation,this.model.paper.margin_points);}})
+        ChoiceChip({label:'纵向',active:this.model.paper.orientation==='portrait',palette:this.palette(),action:()=>{this.model.paper=new Paper(this.model.paper.paper,'portrait',this.model.paper.margin_points);}})
+        ChoiceChip({label:'横向',active:this.model.paper.orientation==='landscape',palette:this.palette(),action:()=>{this.model.paper=new Paper(this.model.paper.paper,'landscape',this.model.paper.margin_points);}})
+        ChoiceChip({label:'无边距',active:this.model.paper.margin_points===0,palette:this.palette(),action:()=>{this.model.paper=new Paper(this.model.paper.paper,this.model.paper.orientation,0);}})
+        ChoiceChip({label:'标准 24 pt',active:this.model.paper.margin_points===24,palette:this.palette(),action:()=>{this.model.paper=new Paper(this.model.paper.paper,this.model.paper.orientation,24);}})
       }
     }.alignItems(HorizontalAlign.Start).padding(12).borderRadius(16).backgroundColor(this.palette().surface).width('100%')
     this.action('生成 PDF',()=>this.model.generatePdf(),true,this.model.pages.length>0&&!this.model.busy)
@@ -203,7 +211,7 @@ struct Index {
       }.width('100%')
     },(s:Source)=>s.path)
     Flex({wrap:FlexWrap.Wrap}){
-      ForEach([Tool.Water,Tool.Compress,Tool.Format,Tool.Hidden],(t:Tool)=>{this.pill(t,this.batchTool===t,()=>{this.batchTool=t;})})
+      ForEach([Tool.Water,Tool.Compress,Tool.Format,Tool.Hidden],(t:Tool)=>{ChoiceChip({label:t,active:this.batchTool===t,palette:this.palette(),action:()=>{this.batchTool=t;}})})
     }
     PlanPanel({plan:this.model.batchPlan,tool:this.batchTool,palette:this.palette(),batch:true,
       source:this.model.batchSources[0]?.size??new Size(1200,900),edge:this.model.cap?.edge??4096,
@@ -289,19 +297,36 @@ struct Index {
     Text('线上隐私声明：anwaning.online/legal/apps/privatedocs').fontColor(this.palette().muted)
     Text('政策全文随应用提供，可在离线状态阅读。').fontColor(this.palette().muted)
     if(this.model.firstRunPrivacy){
-      Text('首次使用前，请阅读以上政策。确认后，应用会在本机记录政策版本；政策版本更新时会再次提示。').fontColor(this.palette().text)
-      this.action('我已阅读并同意，继续使用',()=>this.model.acceptPrivacy(),true)
+      Text('仅在主动同意后记录本机政策版本。政策更新时会再次询问。').fontColor(this.palette().text)
     }
+  }
+  @Builder consentBar(){
+    Row({space:10}){
+      Button('不同意',{type:ButtonType.Normal}).layoutWeight(1).height(48).borderRadius(10)
+        .backgroundColor(this.palette().accent).fontColor(Color.White).enabled(!this.model.busy)
+        .onClick(()=>this.model.declinePrivacy())
+      Button('同意',{type:ButtonType.Normal}).layoutWeight(1).height(48).borderRadius(10)
+        .backgroundColor(this.palette().accent).fontColor(Color.White).enabled(!this.model.busy)
+        .onClick(()=>this.model.acceptPrivacy())
+    }.width('100%').constraintSize({maxWidth:620}).padding(10)
+  }
+  @Builder declinedPage(){
+    Text('你选择了不同意').fontColor(this.palette().text).fontSize(22)
+    Text('未记录同意，也不会读取图片。你可以退出，或重新查看政策。').fontColor(this.palette().text)
+    this.action('退出应用',()=>this.exitPrivacy())
+    this.action('重新查看隐私政策',()=>{this.model.declined=false;})
+    this.action('离线许可证',()=>this.licenses())
   }
   @Builder about(){
     Text('关于隐私文档').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
-    Text('晚宁共创计划 #003 · 客户端候选 0.1.1 · Rust 内核 0.1.0 · ABI 1.0').fontColor(this.palette().muted)
+    Text('晚宁共创计划 #003 · 鸿蒙版 0.1.2 · Rust 内核 0.1.0 · ABI 1.0').fontColor(this.palette().muted)
     this.action('隐私政策（离线全文）',()=>this.model.go(AppScreen.Privacy))
     this.action('开源内核与许可证（离线）',()=>this.licenses())
     this.action('反馈与建议',()=>{this.prompt='feedback';})
     Text('晚风轻起 · 宁静致远').fontColor(this.palette().warm)
   }
   @Builder promptCard(){
+    Scroll(){
     Column({space:9}){
       if(this.prompt==='picker'){
         Text('选择图片').fontWeight(FontWeight.Bold)
@@ -324,11 +349,11 @@ struct Index {
         this.action('取消',()=>{this.prompt='';})
       }else if(this.prompt==='licenses'){
         Text('离线许可证').fontWeight(FontWeight.Bold)
-        Scroll(){Text(this.licenseText).fontColor(this.palette().text)}.layoutWeight(1)
+        Text(this.licenseText).fontColor(this.palette().text)
         this.action('关闭',()=>{this.prompt='';})
       }else if(this.prompt==='preview'){
         Text('页面预览')
-        if(this.preview){Image(this.preview).height(330).width('100%').objectFit(ImageFit.Contain)}
+        if(this.preview){Image(this.preview).height(Math.min(330,this.windowHeight*0.44)).width('100%').objectFit(ImageFit.Contain)}
         this.action('关闭',()=>{this.prompt='';this.preview=undefined;})
       }else if(this.model.pending.length>0){
         Text('部分图片超出导入尺寸').fontWeight(FontWeight.Bold)
@@ -353,15 +378,17 @@ struct Index {
         Text(this.model.notice).fontColor(this.palette().text)
         this.action('知道了',()=>{this.model.notice='';},true)
       }
-    }.padding(18).alignItems(HorizontalAlign.Start).width('92%').constraintSize({maxWidth:520,maxHeight:'88%'})
+    }.padding(18).alignItems(HorizontalAlign.Start).width('100%')
+    }.width('92%').constraintSize({maxWidth:520,maxHeight:'88%'})
       .backgroundColor(this.palette().surface).borderRadius(20).border({width:1,color:this.palette().border})
   }
   @Builder content(){
-    if(this.model.screen===AppScreen.Editor){EditorScreen({store:this.model,palette:this.palette()})}
+    if(this.model.screen===AppScreen.Editor){EditorScreen({store:this.model,palette:this.palette(),halfFold:this.halfFold})}
     else{
       Scroll(){
         Column({space:12}){
           if(this.model.screen===AppScreen.Home){this.home()}
+          else if(this.model.firstRunPrivacy&&this.model.declined){this.declinedPage()}
           else if(this.model.screen===AppScreen.Privacy){this.privacy()}
           else if(this.model.screen===AppScreen.About){this.about()}
           else if(this.model.screen===AppScreen.Pdf){this.pdf()}
@@ -376,19 +403,17 @@ struct Index {
     Stack({alignContent:Alignment.Center}){
       Column(){
         this.header()
-        if(!this.foreground){
-          Text('预览已隐藏').fontColor(this.palette().muted).textAlign(TextAlign.Center).layoutWeight(1).width('100%')
-        }else{
-          Column(){this.content()}.layoutWeight(1).width('100%').constraintSize({maxWidth:1040})
-        }
-        if(this.model.busy&&this.model.screen!==AppScreen.Queue){
+        Column(){this.content()}.layoutWeight(1).width('100%').constraintSize({maxWidth:this.model.screen===AppScreen.Editor?1440:960})
+        if(this.model.firstRunPrivacy&&!this.model.declined){this.consentBar()}
+        if(!this.model.firstRunPrivacy&&this.model.busy&&this.model.screen!==AppScreen.Queue){
           Row({space:8}){LoadingProgress().width(25).height(25)
             Text('处理中 '+this.model.progress.done+' / '+this.model.progress.total).fontColor(this.palette().text).layoutWeight(1)
             this.action('取消',()=>this.model.cancel())
           }.padding(9).width('100%')
         }
       }.width('100%').height('100%').alignItems(HorizontalAlign.Center)
-      if(this.foreground&&this.full){
+        .visibility(this.foreground?Visibility.Visible:Visibility.Hidden)
+      if(this.full){
         Column({space:9}){
           Row(){Text('结果预览').fontColor(this.palette().text).layoutWeight(1)
             this.action('关闭',()=>{this.full=false;})}.width('100%')
@@ -396,12 +421,21 @@ struct Index {
           this.navigationPages()
         }.padding(14).width('100%').height('100%').backgroundColor(this.palette().surface)
       }
-      if(this.foreground&&(this.prompt||this.model.pending.length||this.model.notice||this.model.ratioPending||this.model.targetFailed)){
+      if((this.prompt||this.model.pending.length||this.model.notice||this.model.ratioPending||this.model.targetFailed)){
         Stack({alignContent:Alignment.Center}){
           Column(){}.width('100%').height('100%').backgroundColor('#88151C24').onClick(()=>{})
           this.promptCard()
         }.width('100%').height('100%')
       }
+      if(!this.foreground){
+        Column(){Text('预览已隐藏').fontColor(this.palette().muted)}.width('100%').height('100%')
+          .justifyContent(FlexAlign.Center).backgroundColor(this.palette().background)
+      }
     }.width('100%').height('100%').backgroundColor(this.palette().background)
+      .onAreaChange((_previous:Area,area:Area)=>{
+        if(Number(area.width)>0&&Number(area.height)>0){
+          this.windowWidth=Number(area.width);this.windowHeight=Number(area.height);
+        }
+      })
   }
 }

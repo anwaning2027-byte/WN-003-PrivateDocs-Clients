@@ -53,11 +53,11 @@ export class Platform {
   }
   async hasAcceptedPrivacy(policyVersion:string):Promise<boolean>{
     const store=await preferences.getPreferences(this.context,'privatedocs-privacy');
-    return (await store.get('acceptedPolicyVersion',''))===policyVersion;
+    return (await store.get('explicitConsentPolicyV2',''))===policyVersion;
   }
   async acceptPrivacy(policyVersion:string):Promise<void>{
     const store=await preferences.getPreferences(this.context,'privatedocs-privacy');
-    await store.put('acceptedPolicyVersion',policyVersion);
+    await store.put('explicitConsentPolicyV2',policyVersion);
     await store.flush();
   }
   private temp(extension:string):string{

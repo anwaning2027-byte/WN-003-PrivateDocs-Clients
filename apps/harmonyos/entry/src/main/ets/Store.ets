@@ -49,6 +49,8 @@ export class Store {
   foreground:boolean=true;
   privacyAccepted:boolean=false;
   firstRunPrivacy:boolean=true;
+  declined:boolean=false;
+  private disposed:boolean=false;
   private session:string='0';
   private job:string='0';
   private cancelEarly:boolean=false;
@@ -57,19 +59,15 @@ export class Store {
   platform?:Platform;
 
   async start(platform:Platform):Promise<void>{
+    // Window reattachment must not purge session files or reset navigation.
+    if(this.platform || this.disposed)return;
     this.platform=platform;
     await this.guard(async()=>{
-      this.privacyAccepted=await platform.hasAcceptedPrivacy(PRIVACY_POLICY_VERSION);
-      this.firstRunPrivacy=!this.privacyAccepted;
-      this.screen=this.firstRunPrivacy?AppScreen.Privacy:AppScreen.Home;
-      if(this.privacyAccepted){
-        await platform.start();
-        this.cap=Kernel.caps();
-      }
+      if(await platform.hasAcceptedPrivacy(PRIVACY_POLICY_VERSION))await this.enter(platform,false);
     });
   }
   private async guard(action:()=>Promise<void>):Promise<void>{
-    if(this.busy)return;
+    if(this.busy||this.disposed)return;
     this.busy=true;this.cancelEarly=false;this.progress=new Progress();
     const timer=setInterval(()=>{
       if(this.job!=='0')this.progress=Kernel.poll(this.job);
@@ -80,24 +78,36 @@ export class Store {
       else if(e instanceof Error)this.notice=e.message;
       else this.notice='系统文件操作未完成。请检查权限、下载状态或可用空间。';
     }
-    finally{clearInterval(timer);this.busy=false;this.job='0';}
+    finally{clearInterval(timer);this.busy=false;this.job='0';if(this.disposed)this.dispose();}
   }
   go(screen:AppScreen):void{this.originalVisible=false;this.screen=screen;}
+  private async enter(platform:Platform,explicit:boolean):Promise<void>{
+    await platform.start();
+    const limits=Kernel.caps();
+    if(explicit)await platform.acceptPrivacy(PRIVACY_POLICY_VERSION);
+    this.cap=limits;this.privacyAccepted=true;this.firstRunPrivacy=false;
+    this.go(AppScreen.Home);
+  }
   async acceptPrivacy():Promise<void>{
-    if(!this.platform)return;
-    try{
-      await this.platform.acceptPrivacy(PRIVACY_POLICY_VERSION);
-      await this.platform.start();
-      this.cap=Kernel.caps();
-      this.privacyAccepted=true;this.firstRunPrivacy=false;this.go(AppScreen.Home);
-    }catch(_e){this.notice='无法保存隐私政策确认状态，请检查设备存储后重试。';}
+    const platform=this.platform;
+    if(!platform||!this.firstRunPrivacy||this.declined||!this.foreground)return;
+    await this.guard(async()=>{await this.enter(platform,true);});
+  }
+  declinePrivacy():void{
+    if(this.firstRunPrivacy&&!this.busy)this.declined=true;
   }
   setForeground(foreground:boolean):void{
-    this.foreground=foreground;this.originalVisible=false;
-    if(!foreground&&this.busy&&this.job!=='0')this.cancel();
+    this.foreground=foreground;
+    if(!foreground)this.originalVisible=false;
+  }
+  // A transient background signal during folding isn't an explicit cancellation.
+  dispose():void{
+    this.disposed=true;
+    if(this.busy){this.cancel();return;}
+    this.releaseEditor();this.newPdf();this.platform=undefined;
   }
   cancel():void{this.cancelEarly=true;Kernel.cancel(this.job);}
-  private bind(job:string):void{this.job=job;if(this.cancelEarly||!this.foreground)Kernel.cancel(job);}
+  private bind(job:string):void{this.job=job;if(this.cancelEarly||this.disposed)Kernel.cancel(job);}
   async pick(photo:boolean):Promise<void>{
     const cap=this.cap,p=this.platform;
     if(!cap||!p)return;
@@ -173,7 +183,7 @@ export class Store {
     this.source=s;this.session=id;this.original=thumb;this.preview=thumb;this.plan=plan;
     this.past=[];this.future=[];this.canUndo=false;this.canRedo=false;this.clearCache();
     this.tool=plan.watermark?Tool.Water:Tool.Mask;
-    if(this.foreground){this.go(AppScreen.Editor);await this.refresh();}
+    this.go(AppScreen.Editor);await this.refresh();
   }
   private clearCache():void{
     this.cached='';this.ratioConsent='';
@@ -294,7 +304,7 @@ export class Store {
         }
         await this.showProduct(result,AppScreen.Editor);
         this.cached=stamp;
-        if(!compare&&this.foreground)this.go(AppScreen.Result);
+        if(!compare)this.go(AppScreen.Result);
       }finally{Kernel.release(j);this.job='0';}
     });
   }
@@ -320,7 +330,7 @@ export class Store {
           throw new Error(page+errorText(code)+' 整份 PDF 未交付。');
         }
         await this.showProduct(await Kernel.read(j),AppScreen.Pdf);
-        if(this.foreground)this.go(AppScreen.Result);
+        this.go(AppScreen.Result);
       }finally{Kernel.release(j);this.job='0';}
     });
   }

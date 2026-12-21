@@ -15,8 +15,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("--device", choices=("phone", "tablet"), required=True)
-    parser.add_argument("--version", default="0.1.1")
-    parser.add_argument("--version-code", type=int, default=2)
+    parser.add_argument("--version", default="0.1.2")
+    parser.add_argument("--version-code", type=int, default=3)
     args = parser.parse_args()
 
     with ZipFile(args.app) as app:
