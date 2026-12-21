@@ -25,6 +25,7 @@ struct Index {
   private palette():Palette {return this.dark?darkPalette():light;}
   aboutToAppear():void{
     const context=this.getUIContext().getHostContext() as common.UIAbilityContext;
+    this.handleForeground();
     this.model.start(new Platform(context));
   }
   private handleForeground():void{this.model.setForeground(this.foreground);}
@@ -93,7 +94,7 @@ struct Index {
         Button('‹').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
           .accessibilityText('返回').onClick(()=>this.back())
       }
-      Text(this.title()).fontWeight(FontWeight.Bold).fontColor(this.palette().text).layoutWeight(1)
+      Text(this.title()).maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis}).fontWeight(FontWeight.Bold).fontColor(this.palette().text).layoutWeight(1)
       if(this.model.screen===AppScreen.Home){this.action('关于',()=>this.model.go(AppScreen.About))}
       if(this.model.screen===AppScreen.Editor){
         Button('↶').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
@@ -420,12 +421,13 @@ struct Index {
           if(this.model.resultMap){Image(this.model.resultMap).width('100%').layoutWeight(1).objectFit(ImageFit.Contain)}
           this.navigationPages()
         }.padding(14).width('100%').height('100%').backgroundColor(this.palette().surface)
+          .visibility(this.foreground?Visibility.Visible:Visibility.Hidden)
       }
       if((this.prompt||this.model.pending.length||this.model.notice||this.model.ratioPending||this.model.targetFailed)){
         Stack({alignContent:Alignment.Center}){
           Column(){}.width('100%').height('100%').backgroundColor('#88151C24').onClick(()=>{})
           this.promptCard()
-        }.width('100%').height('100%')
+        }.width('100%').height('100%').visibility(this.foreground?Visibility.Visible:Visibility.Hidden)
       }
       if(!this.foreground){
         Column(){Text('预览已隐藏').fontColor(this.palette().muted)}.width('100%').height('100%')

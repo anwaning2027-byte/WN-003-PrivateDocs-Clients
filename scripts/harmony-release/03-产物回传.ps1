@@ -2,41 +2,71 @@
 param([string]$ConfigPath = (Join-Path $PSScriptRoot 'config.local.json'))
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $c=Get-Content -LiteralPath $ConfigPath -Raw -Encoding utf8 | ConvertFrom-Json
-if($c.RunId -notmatch '^C7-[A-Za-z0-9-]{4,48}$' -or $c.RemoteRunRoot -ne '/opt/wanning/wn003-harmony-c7/runs'){throw '远端目录不符合项目白名单。'}
+if($c.RunId -notmatch '^C8-[A-Za-z0-9-]{4,48}$' -or $c.RemoteRunRoot -ne '/opt/wanning/wn003-harmony-c8/runs'){throw '远端目录不符合项目白名单。'}
 $sshBin=if($c.PSObject.Properties['GitForWindowsOpenSshBin'] -and $c.GitForWindowsOpenSshBin){[string]$c.GitForWindowsOpenSshBin}else{'C:\Program Files\Git\usr\bin'}
 $ssh=Join-Path $sshBin 'ssh.exe';$sftp=Join-Path $sshBin 'sftp.exe';$keygen=Join-Path $sshBin 'ssh-keygen.exe';$scp=Join-Path $sshBin 'scp.exe'
 foreach($tool in @($ssh,$sftp,$keygen,$scp)){if(!(Test-Path -LiteralPath $tool -PathType Leaf)){throw "缺少固定 Git for Windows OpenSSH 工具：$tool"}}
 $null=& $ssh -V 2>&1
-$tempRoot=Join-Path $env:TEMP $c.RunId;$hostFile=Join-Path $tempRoot 'known_hosts'
+$tempRoot=Join-Path $c.LocalProvenanceDirectory "inputs";$hostFile=Join-Path $tempRoot 'known_hosts'
 if(!(Test-Path -LiteralPath $hostFile -PathType Leaf)){throw '缺少 01 云端准备阶段固定的 known_hosts；拒绝重新扫描并信任主机。'}
 $actualFp=(& $keygen -lf $hostFile -E sha256 | ForEach-Object{if($_ -match '(SHA256:[A-Za-z0-9+/=]+)'){$Matches[1]}} | Select-Object -First 1)
-if($actualFp -ne [string]$c.HostKeyFingerprint){throw '现有 known_hosts 主机指纹不符；拒绝连接。'}
+if($actualFp -cne [string]$c.HostKeyFingerprint){throw '现有 known_hosts 主机指纹不符；拒绝连接。'}
 $opts=@('-i',[string]$c.SshKeyPath,'-P',[string]$c.ServerPort,'-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$hostFile",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
 $sshOpts=@('-i',[string]$c.SshKeyPath,'-p',[string]$c.ServerPort,'-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o',"UserKnownHostsFile=$hostFile",'-o','ConnectTimeout=10','-o','ServerAliveInterval=15','-o','ServerAliveCountMax=4')
 $target="$($c.SshUser)@$($c.ServerAddress)";$runRoot="$($c.RemoteRunRoot)/$($c.RunId)";$remote="$runRoot/output";$dest=[string]$c.LocalUnsignedDirectory
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 $sums=& $ssh @sshOpts $target "cat '$remote/SHA256SUMS.txt'"
 if($LASTEXITCODE -ne 0 -or !$sums){throw '读取远端 SHA256SUMS 失败。'}
-$sumMap=@{};foreach($line in $sums){if($line -match '^([a-f0-9]{64})\s+\*?(.+)$'){$name=[IO.Path]::GetFileName($Matches[2]);$hash=$Matches[1];if($sumMap.ContainsKey($name) -and $sumMap[$name] -ne $hash){throw "远端清单重复项冲突：$name"};$sumMap[$name]=$hash}else{throw "远端 SHA 清单格式错误：$line"}}
-$items=@('PrivateDocs-0.1.1-phone-arm64-release-unsigned.app','PrivateDocs-0.1.1-tablet-arm64-release-unsigned.app','BUILD-METADATA.txt','build.log','build.exit','hvigor-version.txt')
-$stage=Join-Path $tempRoot 'download';New-Item -ItemType Directory -Force -Path $stage|Out-Null
-Push-Location $stage
-try{
-  foreach($name in $items){
-    if(!$sumMap.ContainsKey($name)){throw "远端清单缺少 $name"}
-    $expected=$sumMap[$name];$final=Join-Path $dest $name;$partial="$name.partial"
-    if(Test-Path -LiteralPath $final){$actual=(Get-FileHash -LiteralPath $final -Algorithm SHA256).Hash.ToLowerInvariant();if($actual -ne $expected){throw "现有文件 SHA 不同，拒绝覆盖：$final"};Write-Host "已存在且匹配：$name";continue}
-    if(Test-Path -LiteralPath $partial){$remoteSize=(& $ssh @sshOpts $target "stat -c %s '$runRoot/logs/$name'");if($name -in @('PrivateDocs-0.1.1-phone-arm64-release-unsigned.app','PrivateDocs-0.1.1-tablet-arm64-release-unsigned.app','BUILD-METADATA.txt')){$remoteSize=(& $ssh @sshOpts $target "stat -c %s '$remote/$name'")};if($LASTEXITCODE -ne 0 -or [long](Get-Item -LiteralPath $partial).Length -gt [long]$remoteSize){throw "本地 partial 超过远端文件大小或无法核对，保留现场：$name"};if([long](Get-Item -LiteralPath $partial).Length -eq [long]$remoteSize){$ph=(Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant();if($ph -ne $expected){throw "完整 partial 的 SHA 不一致，保留现场：$name"};Move-Item -LiteralPath $partial -Destination $final;continue}}
-    $remoteFile=if($name -in @('build.log','build.exit','hvigor-version.txt')){"$runRoot/logs/$name"}else{"$remote/$name"}
-    $sftpBatch=Join-Path $tempRoot 'sftp-resume.txt';@("get -a `"$remoteFile`" `"$partial`"",'quit')|Set-Content -LiteralPath $sftpBatch -Encoding ascii
-    & $sftp -b $sftpBatch @opts $target
-    if($LASTEXITCODE -ne 0){throw "SFTP 续传失败；保留 $partial，使用相同 RunId 重试：$name"}
-    $actual=(Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash.ToLowerInvariant()
-    if($actual -ne $expected){throw "回传 SHA 不一致；保留 $partial：$name"}
-    Move-Item -LiteralPath $partial -Destination $final;Write-Host "回传并核验：$name"
+$items=@('output/PrivateDocs-0.1.2-phone-arm64-release-unsigned.app','output/PrivateDocs-0.1.2-tablet-arm64-release-unsigned.app','output/BUILD-METADATA.txt','logs/build.log','logs/build.exit','logs/hvigor-version.txt','source-with-core.tar.gz','core-abi-include.tar','build-harmony.sh','launch.sh')
+$sumMap=@{}
+foreach($line in $sums){
+  if($line -cnotmatch '^([a-f0-9]{64})  (.+)$' -or $Matches[2] -cnotin $items -or $sumMap.ContainsKey($Matches[2])){throw '校验清单存在异常项'}
+  $sumMap[$Matches[2]]=$Matches[1]
+}
+if($sumMap.Count -ne $items.Count){throw '校验清单不完整'}
+foreach($path in $items){
+  $name=[IO.Path]::GetFileName($path)
+  $expected=$sumMap[$path]
+  if(!$path.Contains('/')){
+    $localInput=if($name -eq 'build-harmony.sh'){Join-Path $tempRoot 'source/scripts/harmony-release/build-harmony.sh'}else{Join-Path $tempRoot $name}
+    if((Get-FileHash -LiteralPath $localInput).Hash -ne $expected){throw "原始构建输入不一致：$name"}
+    Write-Host "已回读本机原始输入并与云端匹配：$name"
+    continue
   }
-}finally{Pop-Location}
-$manifest=Join-Path $dest 'REMOTE-SHA256SUMS.txt';$manifestText=($sums -join "`n")+"`n"
-if(Test-Path -LiteralPath $manifest){if((Get-Content -LiteralPath $manifest -Raw -Encoding utf8) -ne $manifestText){throw '远端清单与已有副本不同，拒绝覆盖。'}}else{$manifestText|Set-Content -LiteralPath $manifest -Encoding ascii}
-Write-Host "回传与逐项 SHA-256 校验完成：$dest"
-Write-Host '网络中断可用同一 RunId 重跑；get -a 续传相对路径 partial。SHA 不一致时不会覆盖或删除 partial。'
+  $final=Join-Path $dest $name
+  if(Test-Path -LiteralPath $final){
+    if((Get-FileHash -LiteralPath $final).Hash -ne $expected){throw "已有文件不符：$name"}
+    continue
+  }
+  $size=& $ssh @sshOpts $target "stat -c %s '$runRoot/$path'"
+  if($LASTEXITCODE -or [long]$size -lt 1){throw "远端文件异常：$name"}
+  $partial="$final.partial"
+  $batch=Join-Path $tempRoot 'sftp-resume.txt'
+  "get -a `"$runRoot/$path`" `"$($partial.Replace('\','/'))`""|Set-Content $batch -Encoding ascii
+  for($attempt=1;$attempt -le 3;$attempt++){
+    if(Test-Path $partial){
+      if((Get-Item $partial).Length -gt [long]$size){throw 'partial 超出实际长度'}
+      if((Get-Item $partial).Length -eq [long]$size){break}
+    }
+    $info=[Diagnostics.ProcessStartInfo]::new($sftp)
+    $info.UseShellExecute=$false
+    foreach($arg in (@('-b',$batch)+$opts+@($target))){$info.ArgumentList.Add($arg)}
+    $proc=[Diagnostics.Process]::Start($info)
+    $end=[DateTime]::UtcNow.AddMinutes(4)
+    while(!$proc.WaitForExit(2000)){
+      if(Test-Path $partial){Write-Host "$name 第 $attempt 次 $((Get-Item $partial).Length)/$size 字节"}
+      if([DateTime]::UtcNow -gt $end){$proc.Kill($true);$proc.WaitForExit();break}
+    }
+    if($proc.ExitCode -eq 0){break}
+  }
+  if((Get-FileHash $partial).Hash -ne $expected){throw "未通过 SHA-256，保留 partial：$name"}
+  [IO.File]::Move($partial,$final)
+  Write-Host "已回读 $name $expected"
+}
+if((Get-Content (Join-Path $dest 'build.exit') -Raw).Trim() -ne 'exit_code=0'){throw '构建失败'}
+$meta=Get-Content (Join-Path $dest 'BUILD-METADATA.txt') -Raw | ConvertFrom-StringData
+if($meta.source_commit -ne $c.ExpectedSourceCommit -or $meta.core_commit -ne $c.ExpectedCoreCommit -or $meta.source_sha256 -ne $sumMap['source-with-core.tar.gz'] -or $meta.cli_sha256 -ne $c.HarmonyCliSha256 -or $meta.core_sha256 -ne $c.CoreArchiveSha256){throw '构建溯源不匹配'}
+$manifest=Join-Path $dest 'REMOTE-SHA256SUMS.txt'
+$raw=($sums -join "`n")+"`n"
+if(Test-Path $manifest){if((Get-Content $manifest -Raw) -cne $raw){throw '清单冲突'}}else{[IO.File]::WriteAllText($manifest,$raw)}
+Write-Host "完整回传验收通过：$dest"

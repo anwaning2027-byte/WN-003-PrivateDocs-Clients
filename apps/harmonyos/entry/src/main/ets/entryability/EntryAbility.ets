@@ -21,7 +21,7 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<boolean>('darkMode', config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
   }
   onWindowStageCreate(stage: window.WindowStage): void {
-    stage.getMainWindowSync().setWindowLayoutFullScreen(false).catch(()=>{});
+    try{stage.getMainWindowSync().setWindowLayoutFullScreen(false).catch(()=>{});}catch(_e){}
     stage.loadContent('pages/Index');
   }
   onDestroy(): void {

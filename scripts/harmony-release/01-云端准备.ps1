@@ -18,10 +18,10 @@ if($c.ServerAddress -notmatch '^([0-9]{1,3}\.){3}[0-9]{1,3}$' -and $c.ServerAddr
 if([string]$c.HostKeyFingerprint -notmatch '^SHA256:[A-Za-z0-9+/]{20,}={0,2}$'){Stop-Here '请先从云控制台取得并固定 SSH 主机指纹。'}
 if($runId -notmatch '^C8-[A-Za-z0-9-]{4,48}$' -or $c.RemoteRunRoot -cne '/opt/wanning/wn003-harmony-c8/runs'){Stop-Here 'RunId 或远端根目录超出项目白名单。'}
 $status=& $gitExe -C $repo status --porcelain=v1;if($LASTEXITCODE -ne 0 -or $status){Stop-Here '请先提交并同步源码，拒绝打包未提交变更。'}
-$commit=(& $gitExe -C $repo rev-parse HEAD).Trim();$expectedSource=Get-ConfigValue 'ExpectedSourceCommit';if($expectedSource -and $expectedSource -ne $commit){Stop-Here '当前源码提交与配置固定提交不一致。'}
+$commit=(& $gitExe -C $repo rev-parse HEAD).Trim();$expectedSource=Get-ConfigValue 'ExpectedSourceCommit';if(!$expectedSource -or $expectedSource -ne $commit){Stop-Here '当前源码提交与配置固定提交不一致。'}
 $link=(& $gitExe -C $repo ls-tree $commit 'third_party/privatedocs-core');if($LASTEXITCODE -ne 0 -or $link -notmatch '^160000 commit ([0-9a-f]{40})'){Stop-Here '父仓库没有锁定 Rust 内核子模块提交。'}
 $coreCommit=$Matches[1];$coreDir=Join-Path $repo 'third_party\privatedocs-core';$actualCore=(& $gitExe -C $coreDir rev-parse HEAD).Trim();if($actualCore -ne $coreCommit){Stop-Here 'Rust 子模块工作区与父仓库 gitlink 不一致。'}
-$expectedCore=Get-ConfigValue 'ExpectedCoreCommit';if($expectedCore -and $coreCommit -ne [string]$expectedCore){Stop-Here 'Rust 子模块提交与冻结 C8 基线不一致。'}
+$expectedCore=Get-ConfigValue 'ExpectedCoreCommit';if(!$expectedCore -or $coreCommit -ne [string]$expectedCore){Stop-Here 'Rust 子模块提交与冻结 C8 基线不一致。'}
 $core=[string]$c.CoreArchivePath;if(!(Test-Path -LiteralPath $core -PathType Leaf)){Stop-Here 'Rust OHOS 静态库不存在。'}
 $coreHash=(Get-FileHash -LiteralPath $core -Algorithm SHA256).Hash.ToLowerInvariant();if($coreHash -ne ([string]$c.CoreArchiveSha256).ToLowerInvariant()){Stop-Here 'Rust OHOS 静态库 SHA-256 不一致。'}
 $key=[string]$c.SshKeyPath;if(!(Test-Path -LiteralPath $key -PathType Leaf)){Stop-Here 'SSH 私钥不存在。'}
@@ -42,7 +42,7 @@ $target="$($c.SshUser)@$($c.ServerAddress)";$remote="$($c.RemoteRunRoot)/$runId"
 if($LASTEXITCODE -ne 0){Stop-Here '远端路径已存在或 Linux/JDK/unzip/libGL 预检失败；未创建运行目录。'}
 New-Item -ItemType Directory -Path (Join-Path $tempRoot 'source')|Out-Null
 $sourceTar=Join-Path $tempRoot 'source.tar';$abiTar=Join-Path $tempRoot 'core-abi-include.tar'
-& $gitExe -C $repo archive --format=tar --output=$sourceTar $commit -- LICENSE apps/harmonyos shared/bridge shared/runtime shared/design scripts/sync_design.py scripts/check_core_archives.py scripts/check_harmony_release_app.py scripts/harmony-release apps/ios/PrivateDocs/Design.swift apps/android/app/src/main/java/online/anwaning/privatedocs/Design.kt prototypes/ui1/site/assets/icons prototypes/ui1/site/assets/brand.png prototypes/ui1/site/assets/document.png prototypes/ui1/site/assets/employment.png prototypes/ui1/site/assets/rental.png prototypes/ui1/site/assets/chat.png prototypes/ui1/site/licenses;if($LASTEXITCODE -ne 0){Stop-Here 'git archive 源码失败。'}
+& $gitExe -C $repo archive --format=tar --output=$sourceTar $commit -- LICENSE apps/harmonyos shared/bridge shared/runtime shared/design scripts/sync_design.py scripts/check_core_archives.py scripts/check_harmony_release_app.py scripts/harmony-release/build-harmony.sh apps/ios/PrivateDocs/Design.swift apps/android/app/src/main/java/online/anwaning/privatedocs/Design.kt prototypes/ui1/site/assets/icons prototypes/ui1/site/assets/brand.png prototypes/ui1/site/assets/document.png prototypes/ui1/site/assets/employment.png prototypes/ui1/site/assets/rental.png prototypes/ui1/site/assets/chat.png prototypes/ui1/site/licenses;if($LASTEXITCODE -ne 0){Stop-Here 'git archive 源码失败。'}
 & $tarExe -xf $sourceTar -C (Join-Path $tempRoot 'source');if($LASTEXITCODE -ne 0){Stop-Here 'Windows 原生 tar 解包失败。'}
 $stage=Join-Path $tempRoot 'source';$coreDest=Join-Path $stage 'artifacts\ohos\arm64-v8a\libwanning_privatedocs.a';New-Item -ItemType Directory -Force -Path (Split-Path $coreDest)|Out-Null;Copy-Item -LiteralPath $core -Destination $coreDest
 Push-Location $coreDir;try{& $gitExe archive --format=tar --prefix='third_party/privatedocs-core/' --output=$abiTar $coreCommit 'bindings/c-abi/include';if($LASTEXITCODE -ne 0){Stop-Here '锁定 Rust 子模块 C ABI 头文件归档失败。'}}finally{Pop-Location}
@@ -72,6 +72,9 @@ exec bash ./build-harmony.sh
 $launch.Replace("`r","")|Set-Content (Join-Path $tempRoot 'launch.sh') -NoNewline -Encoding utf8NoBOM
 & $scp @scpArgs (Join-Path $tempRoot 'launch.sh') "${target}:$remote/launch.sh"
 if($LASTEXITCODE){Stop-Here '启动脚本上传失败'}
+$launchHash=(Get-FileHash (Join-Path $tempRoot 'launch.sh')).Hash
+& $ssh @sshArgs $target "cd '$remote' && echo '$launchHash  launch.sh' | sha256sum -c -"
+if($LASTEXITCODE){Stop-Here '启动脚本回读失败'}
 Write-Host "源码提交：$commit；Rust 子模块：$coreCommit"
 Write-Host "源码归档 SHA-256：$sourceHash；ABI include SHA-256：$abiHash；Rust 静态库 SHA-256：$coreHash"
 Write-Host "远端输入已逐文件复核：$remote。Windows tar 与 Git for Windows OpenSSH 版本/路径已固定。"

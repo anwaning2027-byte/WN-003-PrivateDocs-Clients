@@ -300,6 +300,7 @@ export class Platform {
     const texts:string[]=[];
     const decoder=util.TextDecoder.create('utf-8');
     for(const n of names)texts.push(decoder.decodeToString(await this.context.resourceManager.getRawFileContent('runtime/licenses/'+n)));
+    texts.push(decoder.decodeToString(await this.context.resourceManager.getRawFileContent('rust_notices.txt')));
     return texts.join('\n\n');
   }
 }
