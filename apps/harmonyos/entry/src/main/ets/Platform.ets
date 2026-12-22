@@ -133,8 +133,9 @@ export class Platform {
   private async inspect(path:string,name:string,cap:Caps):Promise<Pending>{
     const data=await this.fileBytes(path,cap.input);
     const format=this.inputFormat(data);
-    const src=image.createImageSource(data);
+    let src:image.ImageSource|undefined=undefined;
     try{
+      src=image.createImageSource(data);
       const info=await src.getImageInfo();
       const heic=format==='heic';
       if((await src.getFrameCount())!==1)throw new CoreError(17);
@@ -145,7 +146,10 @@ export class Platform {
       // The encoded path leaves EXIF validation and the oriented size to Rust.
       const orientation=(heic||(needsResize&&format!=='webp'))?await this.orientation(src):1;
       return new Pending(name,path,orientation>=5?new Size(h,w):new Size(w,h),orientation,heic);
-    }finally{await src.release();}
+    }catch(e){
+      if(e instanceof CoreError)throw e as Error;
+      throw new CoreError(format==='heic'?-101:18);
+    }finally{if(src)await src.release();}
   }
   private inputFormat(input:ArrayBuffer):string{
     const h=new Uint8Array(input);
@@ -219,7 +223,7 @@ export class Platform {
       Kernel.release(session);
       if(file!==p.path){try{await fs.unlink(file);}catch(_e){}}
       if(e instanceof CoreError)throw e as Error;
-      throw new CoreError(18);
+      throw new CoreError(p.heic?-101:18);
     }
   }
   private async readPixels(src:image.ImageSource,p:Pending,desired:Size,cap:Caps,adapted:boolean):Promise<DecodedPixels>{

@@ -267,7 +267,9 @@ export class CoreError extends Error {
 }
 export function errorText(code: number): string {
   if (code===3) return '有任务正在运行，请稍后重试。';
-  if (code===16||code===17) return '不支持此图片格式，请重新选择静态图片。';
+  if (code===16) return '不支持此格式，请选择静态 JPG、PNG 或 WebP 图片。';
+  if (code===17) return '不支持动态图或此像素格式，请另存为普通静态图片。';
+  if (code===-101) return '当前设备无法读取此 HEIC 图片，请先转为 JPG 或 PNG。';
   if (code===18) return '图片无法解码，请重新选择完整图片。';
   if (code===19) return '无法确认图片方向，请重新选择或先保存为普通图片。';
   if (code===20||code===21) return '不支持此色彩配置，未生成副本。';

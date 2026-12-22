@@ -75,7 +75,7 @@ export class Store {
     try{await action();}
     catch(e){
       if(e instanceof CoreError&&(e.status===31||e.status===32))this.targetFailed=true;
-      else if(e instanceof Error)this.notice=e.message;
+      else if(e instanceof CoreError)this.notice=errorText(e.status);
       else this.notice='系统文件操作未完成。请检查权限、下载状态或可用空间。';
     }
     finally{clearInterval(timer);this.busy=false;this.job='0';if(this.disposed)this.dispose();}
@@ -115,17 +115,19 @@ export class Store {
       const remain=cap.items-(this.mode===PickMode.Pdf?this.pages.length:this.mode===PickMode.Batch?this.batchSources.length:0);
       if(remain<1)throw new CoreError(22);
       const uris=await p.choose(photo,this.mode!==PickMode.Single,remain);
-      if(!uris.length)return;
+      if(this.cancelEarly||!uris.length)return;
       const count=this.mode===PickMode.Single?1:remain;
       if(uris.length>count)throw new CoreError(22);
       const items:Pending[]=[], rejected:string[]=[];
       for(let i=0;i<uris.length;i++){
+        if(this.cancelEarly)return;
         try{items.push(await p.pick(uris[i],'所选图片 '+(i+1),cap));}
         catch(e){
           if(this.mode===PickMode.Single)throw e as Error;
           rejected.push('第 '+(i+1)+' 项：'+(e instanceof CoreError?errorText(e.status):'无法读取文件。'));
         }
       }
+      if(this.cancelEarly)return;
       if(items.some(i=>!cap.fits(i.original)))this.pending=items;
       else if(items.length>0)await this.accept(items,0);
       if(rejected.length>0)this.reportRejected(rejected);
@@ -144,7 +146,6 @@ export class Store {
   private async accept(items:Pending[],factor:number):Promise<void>{
     const cap=this.cap,p=this.platform;
     if(!cap||!p)return;
-    this.releaseEditor();
     const rejected:string[]=[];
     for(let i=0;i<items.length;i++){
       const item=items[i];
@@ -156,6 +157,7 @@ export class Store {
           return undefined;
         });
       if(adapted===undefined)continue;
+      if(this.cancelEarly){Kernel.release(adapted.session);await adapted.thumbnail.release();throw new CoreError(28);}
       if(this.mode===PickMode.Single){
         const first=new Plan();
         first.encoding=new Encoding(this.scenario?.format??(adapted.source.alpha?'png':'jpeg'));
@@ -179,11 +181,15 @@ export class Store {
     this.notice='有 '+rejected.length+' 张图片未导入。\n'+rejected.slice(0,3).join('\n');
   }
   private async install(s:Source,id:string,thumb:image.PixelMap,plan:Plan):Promise<void>{
-    try{await Kernel.edit(id,plan,true);}catch(e){Kernel.release(id);await thumb.release();throw e as Error;}
+    try{await Kernel.edit(id,plan,true);if(this.cancelEarly)throw new CoreError(28);}catch(e){Kernel.release(id);await thumb.release();throw e as Error;}
+    // Keep the previous result usable until replacement input is accepted.
+    if(this.mode===PickMode.Single)this.releaseEditor();
     this.source=s;this.session=id;this.original=thumb;this.preview=thumb;this.plan=plan;
     this.past=[];this.future=[];this.canUndo=false;this.canRedo=false;this.clearCache();
     this.tool=plan.watermark?Tool.Water:Tool.Mask;
-    this.go(AppScreen.Editor);await this.refresh();
+    this.go(AppScreen.Editor);
+    // Kernel.original already returned the identical 960 px PNG for an unedited image.
+    if(plan.watermark||plan.regions.length>0)await this.refresh();
   }
   private clearCache():void{
     this.cached='';this.ratioConsent='';
@@ -213,6 +219,7 @@ export class Store {
     });
   }
   donePage():void{
+    if(this.busy||!this.pageKey||!this.preview)return;
     const key=this.pageKey, bitmap=this.preview;
     this.pages=this.pages.map(p=>{
       if(p.source.path!==key)return p;
@@ -243,6 +250,10 @@ export class Store {
       await this.refresh();
     });
   }
+  async retryPreview():Promise<void>{
+    if(this.screen!==AppScreen.Editor||!this.source||this.preview)return;
+    await this.guard(async()=>{await this.refresh();});
+  }
   private async refresh():Promise<void>{
     this.releasePreview();
     const draft=this.plan.clone();
@@ -252,6 +263,7 @@ export class Store {
     try{
       Kernel.check(await Kernel.call(10,j));
       const next=await Kernel.pixel(await Kernel.read(j));
+      if(this.cancelEarly){await next.release();throw new CoreError(28);}
       this.releasePreview();
       this.preview=next;
     }finally{Kernel.release(j);this.job='0';}
@@ -285,7 +297,7 @@ export class Store {
     }catch(_e){this.notice='预览暂不可用。已经校验的副本仍可保存。';}
   }
   async exportImage(compare:boolean,approve:boolean=false):Promise<void>{
-    const source=this.source;if(!source)return;
+    const source=this.source;if(this.busy||!source||!this.preview||this.session==='0')return;
     const stamp=JSON.stringify(this.plan), size=this.plan.output_size;
     if(size&&Math.abs((size.width/size.height)/(source.size.width/source.size.height)-1)>.012&&this.ratioConsent!==stamp&&!approve){
       this.ratioPending=true;this.ratioCompare=compare;return;
@@ -298,11 +310,13 @@ export class Store {
       try{
         Kernel.check(await Kernel.call(10,j));
         const result=await Kernel.read(j);
+        if(this.cancelEarly)throw new CoreError(28);
         if(compare){
           this.before=await Kernel.pixel(await Kernel.read(j,1));
           this.after=await Kernel.pixel(await Kernel.read(j,2));
         }
         await this.showProduct(result,AppScreen.Editor);
+        if(this.cancelEarly){this.clearCache();throw new CoreError(28);}
         this.cached=stamp;
         if(!compare)this.go(AppScreen.Result);
       }finally{Kernel.release(j);this.job='0';}

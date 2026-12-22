@@ -59,7 +59,7 @@ struct Index {
   private select(mode:PickMode,scenario?:Scenario):void{this.model.mode=mode;this.model.scenario=scenario;this.prompt='picker';}
   private title():string{
     switch(this.model.screen){
-      case AppScreen.Home:return '晚宁共创计划';
+      case AppScreen.Home:return '本地图片隐私处理工具';
       case AppScreen.Editor:return '图片工作台';
       case AppScreen.Pdf:return '图片转 PDF';
       case AppScreen.Batch:return '批量处理';
@@ -101,9 +101,10 @@ struct Index {
           .accessibilityText('撤销').enabled(this.model.canUndo&&!this.model.busy).onClick(()=>this.model.step(true))
         Button('↷').width(44).height(44).backgroundColor(this.palette().surface).fontColor(this.palette().text)
           .accessibilityText('重做').enabled(this.model.canRedo&&!this.model.busy).onClick(()=>this.model.step(false))
-        this.action(this.model.pageKey?'完成本页':'导出',()=>{
-          if(this.model.pageKey)this.model.donePage();else this.model.exportImage(false);
-        },true,!this.model.busy)
+        Button(this.model.pageKey?'完成本页':'导出',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().accent).fontColor(Color.White)
+          .enabled(!this.model.busy&&!!this.model.source&&!!this.model.preview)
+          .onClick(()=>{if(this.model.pageKey)this.model.donePage();else this.model.exportImage(false);})
       }
     }.width('100%').padding({left:12,right:12}).constraintSize({minHeight:56}).backgroundColor(this.palette().surface)
   }
@@ -162,11 +163,19 @@ struct Index {
           this.model.movePage(i,Math.max(0,Math.min(this.model.pages.length-1,i+step)));
         }))
       Flex({wrap:FlexWrap.Wrap}){
-        this.action('前移',()=>this.model.movePage(i,i-1),false,i>0)
-        this.action('后移',()=>this.model.movePage(i,i+1),false,i+1<this.model.pages.length)
+        Button('前移',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .border({width:1,color:this.palette().border}).enabled(i>0).onClick(()=>this.model.movePage(i,i-1))
+        Button('后移',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .border({width:1,color:this.palette().border}).enabled(i+1<this.model.pages.length).onClick(()=>this.model.movePage(i,i+1))
         this.action('预览',()=>{this.preview=this.model.pages[i].thumb;this.prompt='preview';})
-        this.action('编辑',()=>this.model.editPage(this.model.pages[i]),false,!this.model.busy)
-        this.action('删除',()=>this.model.dropPage(i),false,!this.model.busy)
+        Button('编辑',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .border({width:1,color:this.palette().border}).enabled(!this.model.busy).onClick(()=>this.model.editPage(this.model.pages[i]))
+        Button('删除',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .border({width:1,color:this.palette().border}).enabled(!this.model.busy).onClick(()=>this.model.dropPage(i))
       }
     }.padding(9).borderRadius(14).backgroundColor(this.palette().surface).layoutWeight(1)
       .border({width:1,color:this.palette().border})
@@ -179,7 +188,9 @@ struct Index {
   @Builder pdf(){
     Text('图片转 PDF').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
     Text('每张图一页，等比居中，不裁切。').fontColor(this.palette().muted)
-    this.action('添加图片',()=>this.select(PickMode.Pdf),false,!this.model.busy)
+    Button('添加图片',{type:ButtonType.Normal}).height(44).borderRadius(10)
+      .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+      .border({width:1,color:this.palette().border}).enabled(!this.model.busy).onClick(()=>this.select(PickMode.Pdf))
     if(!this.model.pages.length){Text('还没有选择图片。').fontColor(this.palette().muted)}
     ForEach(this.rows(),(index:number)=>{
       Row({space:8}){
@@ -199,7 +210,9 @@ struct Index {
         ChoiceChip({label:'标准 24 pt',active:this.model.paper.margin_points===24,palette:this.palette(),action:()=>{this.model.paper=new Paper(this.model.paper.paper,this.model.paper.orientation,24);}})
       }
     }.alignItems(HorizontalAlign.Start).padding(12).borderRadius(16).backgroundColor(this.palette().surface).width('100%')
-    this.action('生成 PDF',()=>this.model.generatePdf(),true,this.model.pages.length>0&&!this.model.busy)
+    Button('生成 PDF',{type:ButtonType.Normal}).height(44).borderRadius(10)
+      .backgroundColor(this.palette().accent).fontColor(Color.White)
+      .border({width:1,color:this.palette().border}).enabled(this.model.pages.length>0&&!this.model.busy).onClick(()=>this.model.generatePdf())
   }
   @Builder batch(){
     Text('批量处理').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
@@ -217,7 +230,9 @@ struct Index {
     PlanPanel({plan:this.model.batchPlan,tool:this.batchTool,palette:this.palette(),batch:true,
       source:this.model.batchSources[0]?.size??new Size(1200,900),edge:this.model.cap?.edge??4096,
       alpha:this.model.batchSources.some(s=>s.alpha),commit:(p:Plan)=>{this.model.batchPlan=p;}})
-    this.action('确认保存位置',()=>{this.prompt='folder';},true,this.model.batchSources.length>0&&!this.model.busy)
+    Button('确认保存位置',{type:ButtonType.Normal}).height(44).borderRadius(10)
+      .backgroundColor(this.palette().accent).fontColor(Color.White)
+      .border({width:1,color:this.palette().border}).enabled(this.model.batchSources.length>0&&!this.model.busy).onClick(()=>{this.prompt='folder';})
   }
   @Builder queue(){
     Text(this.model.busy?'正在批量处理':'批量处理结果').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
@@ -236,7 +251,11 @@ struct Index {
         Text(l.source.name).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
         Text(l.saved?'已保存':l.outcome===2?errorText(l.error):l.outcome===3?'已取消':
           this.model.busy&&i===this.model.progress.done?'正在处理':'未完成').fontColor(this.palette().muted)
-        if(l.saved){this.action('分享此副本',()=>this.model.shareBatch(l),false,!this.model.busy)}
+        if(l.saved){
+          Button('分享此副本',{type:ButtonType.Normal}).height(44).borderRadius(10)
+            .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+            .border({width:1,color:this.palette().border}).enabled(!this.model.busy).onClick(()=>this.model.shareBatch(l))
+        }
       }.width('100%').padding(12).borderRadius(14).backgroundColor(this.palette().surface).alignItems(HorizontalAlign.Start)
     },(l:BatchLine)=>l.source.path)
     if(this.model.busy){this.action('取消任务',()=>{this.prompt='cancel';})}
@@ -245,9 +264,13 @@ struct Index {
   @Builder navigationPages(){
     if(this.model.result?.format===5){
       Row({space:8}){
-        this.action('上一页',()=>this.model.viewPage(this.model.resultPage-1),false,this.model.resultPage>0&&!this.model.busy)
+        Button('上一页',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .border({width:1,color:this.palette().border}).enabled(this.model.resultPage>0&&!this.model.busy).onClick(()=>this.model.viewPage(this.model.resultPage-1))
         Text((this.model.resultPage+1)+' / '+(this.model.result?.pages??0))
-        this.action('下一页',()=>this.model.viewPage(this.model.resultPage+1),false,this.model.resultPage+1<(this.model.result?.pages??0)&&!this.model.busy)
+        Button('下一页',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .border({width:1,color:this.palette().border}).enabled(this.model.resultPage+1<(this.model.result?.pages??0)&&!this.model.busy).onClick(()=>this.model.viewPage(this.model.resultPage+1))
       }
     }
   }
@@ -260,7 +283,9 @@ struct Index {
           .onClick(()=>{this.full=true;}).accessibilityText('全屏查看结果')
       }
       this.navigationPages()
-      this.action('全屏查看结果',()=>{this.full=true;},false,!!this.model.resultMap)
+      Button('全屏查看结果',{type:ButtonType.Normal}).height(44).borderRadius(10)
+        .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+        .border({width:1,color:this.palette().border}).enabled(!!this.model.resultMap).onClick(()=>{this.full=true;})
       Column({space:5}){
         Text(this.model.result.extension().toUpperCase()+' · '+bytesLabel(this.model.result.bytes.byteLength)).fontColor(this.palette().text)
         if(this.model.result.format===5){Text(this.model.result.pages+' 页 · 等比排版 · 清理隐藏信息')}
@@ -277,17 +302,21 @@ struct Index {
       Text(this.model.saved?'保存成功':'已生成，尚未保存').fontColor(this.palette().text)
       if(this.model.shared){Text('已调用系统分享，接收结果由接收应用管理。').fontColor(this.palette().muted)}
       Flex({wrap:FlexWrap.Wrap}){
-        this.action('保存副本',()=>this.model.save(),true,!this.model.saved&&!this.model.busy)
-        this.action('系统分享',()=>this.model.share(),false,!this.model.busy)
+        Button('保存副本',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().accent).fontColor(Color.White)
+          .border({width:1,color:this.palette().border}).enabled(!this.model.saved&&!this.model.busy).onClick(()=>this.model.save())
+        Button('系统分享',{type:ButtonType.Normal}).height(44).borderRadius(10)
+          .backgroundColor(this.palette().surface).fontColor(this.palette().text)
+          .border({width:1,color:this.palette().border}).enabled(!this.model.busy).onClick(()=>this.model.share())
         this.action('返回修改',()=>this.model.go(this.model.origin))
-        this.action('处理下一张',()=>{this.model.releaseEditor();this.select(PickMode.Single);})
+        this.action('处理下一张',()=>{this.select(PickMode.Single);})
       }
       Text('原始图片未被修改。').fontColor(this.palette().muted)
     }
   }
   @Builder privacy(){
     Text('隐私政策').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
-    Text('晚宁共创计划 · WN-003 · 政策版本 '+PRIVACY_POLICY_VERSION).fontColor(this.palette().muted)
+    Text('隐私文档 · 政策版本 '+PRIVACY_POLICY_VERSION).fontColor(this.palette().muted)
     ForEach(PRIVACY_POLICY_SECTIONS,(section:PrivacyPolicySection)=>{
       Column({space:7}){
         Text(section.title).fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
@@ -319,10 +348,13 @@ struct Index {
     this.action('离线许可证',()=>this.licenses())
   }
   @Builder about(){
+    Image($rawfile('runtime/samples/brand.png')).width(64).height(64)
     Text('关于隐私文档').fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette().text)
-    Text('晚宁共创计划 #003 · 鸿蒙版 0.1.2 · Rust 内核 0.1.0 · ABI 1.0').fontColor(this.palette().muted)
+    Text('鸿蒙版 0.1.3 · Rust 内核 0.1.0 · ABI 1.0').fontColor(this.palette().muted)
     this.action('隐私政策（离线全文）',()=>this.model.go(AppScreen.Privacy))
     this.action('开源内核与许可证（离线）',()=>this.licenses())
+    Text('官网 anwaning.online').fontColor(this.palette().text).copyOption(CopyOptions.LocalDevice)
+    Text('anwaning2027@gmail.com').fontColor(this.palette().accent).copyOption(CopyOptions.LocalDevice)
     this.action('反馈与建议',()=>{this.prompt='feedback';})
     Text('晚风轻起 · 宁静致远').fontColor(this.palette().warm)
   }
@@ -345,6 +377,8 @@ struct Index {
         this.action('取消任务',()=>{this.prompt='';this.model.cancel();},true)
         this.action('继续处理',()=>{this.prompt='';})
       }else if(this.prompt==='feedback'){
+        Text('反馈邮箱（长按复制）')
+        Text('anwaning2027@gmail.com').fontColor(this.palette().accent).copyOption(CopyOptions.LocalDevice)
         Text('打开反馈入口前，请勿上传真实证件或敏感资料。')
         this.action('打开项目页',()=>this.feedback(),true)
         this.action('取消',()=>{this.prompt='';})
@@ -405,6 +439,10 @@ struct Index {
       Column(){
         this.header()
         Column(){this.content()}.layoutWeight(1).width('100%').constraintSize({maxWidth:this.model.screen===AppScreen.Editor?1440:960})
+          .enabled(!this.model.busy||this.model.screen===AppScreen.Queue)
+        if(this.model.screen===AppScreen.Editor&&!this.model.busy&&!this.model.preview){
+          this.action('重新生成预览',()=>this.model.retryPreview())
+        }
         if(this.model.firstRunPrivacy&&!this.model.declined){this.consentBar()}
         if(!this.model.firstRunPrivacy&&this.model.busy&&this.model.screen!==AppScreen.Queue){
           Row({space:8}){LoadingProgress().width(25).height(25)

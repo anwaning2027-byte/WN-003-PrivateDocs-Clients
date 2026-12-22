@@ -124,11 +124,11 @@ describe('HarmonyOS editor touch dispatch on host', () => {
 const storeText = await read('Store');
 const policy = asData(await read('PrivacyPolicy'));
 const storeCode = storeText.slice(storeText.indexOf('export class Store'));
-const {Store, calls} = await import(asData(
-  "import {Plan,Paper,AppScreen,Progress,Tool,PickMode,CoreError} from "+JSON.stringify(domain)+";\n"+
+const {Store, calls, Kernel} = await import(asData(
+  "import {Plan,Paper,AppScreen,Progress,Tool,PickMode,CoreError,Encoding,Mark,civilDate,errorText,BatchLine,Page} from "+JSON.stringify(domain)+";\n"+
   "import {PRIVACY_POLICY_VERSION} from "+JSON.stringify(policy)+";\n"+
   "export const calls:string[]=[];\n"+
-  "const Kernel={caps:()=>({edge:4096}),cancel:(id:string)=>calls.push('cancel '+id),release:(id:string)=>calls.push('release '+id)};\n"+
+  "export const Kernel={caps:()=>({edge:4096}),cancel:(id:string)=>calls.push('cancel '+id),release:(id:string)=>calls.push('release '+id)};\n"+
   storeCode
 ));
 const { AppScreen } = await import(domain);
@@ -201,5 +201,82 @@ describe('C8 privacy gates and continuity',()=>{
     s.selected=0;s.shape='blur';assert.equal(s.currentShape(),'solid');
     assert.match(editor,/label:'租房',active:this.plan.watermark.text===/);
     assert.match(editor,/@Prop active:boolean/);
+  });
+});
+
+const {CoreError, PickMode, errorText} = await import(domain);
+const platformText = await read('Platform');
+const {Platform,image} = await import(asData(
+  'import {CoreError,Size,Pending} from '+JSON.stringify(domain)+';\nexport const image={};\n'+
+  platformText.slice(platformText.indexOf('export class Imported'))
+));
+const bitmap=()=>({release:async()=>{}});
+async function fixture(){
+  const s=new Store(), disk=storage(PRIVACY_POLICY_VERSION);
+  Object.assign(Kernel,{edit:async()=>{},check:x=>x,call:async()=>({fields:[0,'23']}),
+    prepare:async()=> '24',read:async()=>({format:1}),pixel:async()=>bitmap(),encode:x=>x,poll:()=>s.progress});
+  Object.assign(disk,{choose:async()=>['one'],pick:async path=>({path,original:new Size(100,150)}),
+    ingest:async p=>({source:{path:p.path,size:p.original,alpha:true},session:'11',thumbnail:bitmap()})});
+  await s.start(disk);s.cap={items:8,fits:x=>x.width<=4096};return s;
+}
+describe('C9 host state machine with simulated OS and job boundaries',()=>{
+  it('binds export to live state and keeps an offline address',async()=>{
+    const ui=await read('pages/Index');
+    assert.match(ui,/\.enabled\(!this\.model\.busy&&!!this\.model\.source&&!!this\.model\.preview\)/);
+    assert.doesNotMatch(ui+await read('PrivacyPolicy'),/共创|WN-003|Android|iOS/);
+    assert.match(ui,/gmail\.com'.*copyOption\(CopyOptions\.LocalDevice\)/);
+    assert.equal(PRIVACY_POLICY_VERSION,'2026-12-22');
+  });
+  it('identifies formats and explains unsupported, animated, broken and HEIC inputs',async()=>{
+    const p=new Platform({cacheDir:''});
+    for(const [hex,type] of [['ffd8ff','jpeg'],['89504e470d0a1a0a','png'],['524946460000000057454250','webp'],['00000000667479706865696300000000','heic']]){
+      const b=Uint8Array.from(Buffer.from(hex,'hex')).buffer;
+      assert.equal(p.inputFormat(b),type);p.fileBytes=async()=>b;
+      image.createImageSource=()=>({getImageInfo:async()=>({size:{width:20,height:30}}),getFrameCount:async()=>2,release:async()=>{}});
+      await assert.rejects(p.inspect('','',{}),{status:17});
+      image.createImageSource=()=>{throw Error('decoder')};
+      await assert.rejects(p.inspect('','',{}),{status:type==='heic'?-101:18});
+    }
+    assert.throws(()=>p.inputFormat(new ArrayBuffer(5)),{status:16});
+    assert.match(errorText(-101),/HEIC/);
+    delete p.fileBytes;
+    p.readAuthorized=async()=>{throw Error('private uri')};
+    await assert.rejects(p.fileBytes('x',1),{status:33});
+  });
+  it('keeps a previous result on cancellation and failed reselect, then replaces it',async()=>{
+    const s=await fixture();await s.pick(true);assert.equal(s.plan.encoding.format,'png');
+    assert.equal(s.preview,s.original);await s.exportImage(false);assert.equal(s.screen,AppScreen.Result);
+    const old=s.result; s.platform.choose=async()=>[];await s.pick(false);
+    assert.equal(s.result,old);s.platform.choose=async()=>['two'];
+    const take=s.platform.ingest;s.platform.ingest=async()=>{throw new CoreError(22)};
+    await s.pick(true);assert.equal(s.result,old);assert.match(s.notice,/内存/);assert.equal(s.busy,false);
+    s.platform.ingest=take;await s.pick(true);assert.equal(s.result,undefined);assert.equal(s.source.path,'two');
+  });
+  it('recovers from a failed preview, survives reattachment, blocks premature export',async()=>{
+    const s=await fixture();s.scenario={text:'测试'};
+    const good=Kernel.pixel;Kernel.pixel=async()=>{throw new CoreError(18)};
+    await s.pick(true);assert.equal(s.preview,undefined);assert.match(s.notice,/解码/);
+    await s.exportImage(false);assert.equal(s.result,undefined);
+    const latch=Promise.withResolvers(),started=Promise.withResolvers();
+    Kernel.pixel=()=>{started.resolve();return latch.promise};
+    const pending=s.retryPreview();await started.promise;
+    s.setForeground(false);s.setForeground(true);await s.exportImage(false);assert.ok(s.busy);
+    latch.resolve(bitmap());await pending;assert.ok(s.preview);assert.equal(s.busy,false);
+    Kernel.pixel=good;await s.exportImage(false);assert.equal(s.screen,AppScreen.Result);
+  });
+  it('discards late ingest and export results and releases busy',async()=>{
+    const s=await fixture(), take=s.platform.ingest;
+    s.platform.ingest=async p=>{s.cancel();return take(p)};
+    await s.pick(true);assert.equal(s.source,undefined);assert.equal(s.busy,false);
+    s.platform.ingest=take;await s.pick(true);Kernel.read=async()=>{s.cancel();return {format:1}};
+    await s.exportImage(false);assert.equal(s.screen,AppScreen.Editor);assert.equal(s.busy,false);
+    assert.equal(s.result,undefined);assert.match(s.notice,/取消/);
+  });
+  it('handles large image consent and partial batch rejection',async()=>{
+    const s=await fixture();s.platform.pick=async path=>({path,original:new Size(5000,4000)});
+    await s.pick(true);assert.equal(s.pending.length,1);assert.equal(s.source,undefined);
+    s.pending=[];s.mode=PickMode.Batch;s.platform.choose=async()=>['bad','ok'];
+    s.platform.pick=async path=>{if(path==='bad')throw new CoreError(17);return {path,original:new Size(10,20)}};
+    await s.pick(true);assert.equal(s.batchSources.length,1);assert.match(s.notice,/动态图/);assert.equal(s.busy,false);
   });
 });
