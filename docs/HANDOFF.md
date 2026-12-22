@@ -1,6 +1,12 @@
 # WN-003 当前交接
 
-## 当前状态 · C8 0.1.2（3）
+## C9 · 0.1.3（4）待所有者构建
+
+2026-12-22 所有者反馈 C8 手机审核未通过。C9 产品提交 daad26b6a01a2f5708a226b67760e2d1c2d02247。[构建包操作说明](../scripts/c9/README.md)与[恢复记录及 Android 待办](../scripts/c9/docs/RECOVERY.md)。未执行云构建、签名或提审，未修改公共内核、共享代码、Android、iOS 或官网。
+
+本地交付 WN-003-C9-BUILD-KIT.zip（work/C9，17,245,402 字节），SHA-256 `4107cf3ad02ad9b0e1903d24729c8527c56bcc54582ba8725c409e6866c9d31e`。源码归档 SHA-256 `ade91a25908ef835014ba82b2d5c3402abd215e40b566683a2f2165171c35ecf`。实际解压、191 项输入检查、双设备本机预检、移除或篡改头文件拦截及还原复验通过。云端两层门禁已编写待运行。维护者可用 Python 3.14 在本仓库运行 `python -B scripts/c9/package.py <C8固定的ARM64静态库路径> <新的空目录>`，需已检出锁定核心。请勿把生成的本地构建包作为发行附件。
+
+## 历史快照 · C8 0.1.2（3）
 
 **C8_PARTIAL**。0.1.1 手机正式审核未通过。新候选未提审。手机、平板均已构建并本地正式签名。[公开预发行附件](https://github.com/anwaning2027-byte/WN-003-PrivateDocs-Clients/releases/tag/wn003-harmonyos-0.1.2-build3) 已实际回读 16/16。产品提交 `a05dbf0b81183daf61b7eb47a77db7a39a03c970`，测试、签名与归档脚本提交 `835e3169207a3912aac92d11d97879d07f5361d2`。
 

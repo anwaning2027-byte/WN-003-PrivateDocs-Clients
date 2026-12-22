@@ -1,0 +1,18 @@
+{
+  "ServerAddress": "",
+  "ServerPort": 22,
+  "SshUser": "root",
+  "SshKeyPath": "%USERPROFILE%\\.ssh\\id_ed25519",
+  "HostKeyFingerprint": "",
+  "ExpectedCoreCommit": "7c182411c4e09fca2dc3f287ed9d4b3eb638828f",
+  "GitForWindowsOpenSshBin": "C:\\Program Files\\Git\\usr\\bin",
+  "SigningToolJar": "%USERPROFILE%\\Documents\\Wanning\\HarmonyOS\\WN-003\\tools\\hap-sign-tool.jar",
+  "JavaExe": "%USERPROFILE%\\Documents\\Wanning\\HarmonyOS\\WN-003\\tools\\java\\jdk-21.0.13.1+2-jre\\bin\\java.exe",
+  "ReleaseKeyAlias": "Wanning-HarmonyOS-Release",
+  "ReleaseKeystore": "%USERPROFILE%\\Documents\\Wanning\\HarmonyOS\\Shared\\Release\\Signing\\Wanning-HarmonyOS-Release.p12",
+  "ReleaseCertificate": "%USERPROFILE%\\Documents\\Wanning\\HarmonyOS\\Shared\\Release\\Signing\\Wanning-HarmonyOS-Release.cer",
+  "ReleaseProfile": "%USERPROFILE%\\Documents\\Wanning\\HarmonyOS\\WN-003\\Release\\Signing\\PrivateDocs-Release.p7b",
+  "ReleaseCertificateSha256": "3bf162212c8e9a92d780b96009f30f9313ee3fc3609ec3148534162671850cd4",
+  "ExpectedSourceCommit": "daad26b6a01a2f5708a226b67760e2d1c2d02247",
+  "RunId": "C9-013-04-01"
+}
