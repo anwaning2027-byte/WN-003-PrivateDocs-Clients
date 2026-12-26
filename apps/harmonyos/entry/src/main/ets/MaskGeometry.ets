@@ -20,6 +20,10 @@ export class MaskTarget {
 export function hitMask(regions: Region[], selected: number, x: number, y: number, scale: number): MaskTarget | undefined {
   const selectedRect = regions[selected]?.rect;
   if (selectedRect) {
+    // Leave the centre of small selections draggable even when handle hit areas overlap.
+    const cx=(selectedRect.left+selectedRect.right)/2,cy=(selectedRect.top+selectedRect.bottom)/2;
+    if(Math.abs(x-cx)<(selectedRect.right-selectedRect.left)*0.2 &&
+       Math.abs(y-cy)<(selectedRect.bottom-selectedRect.top)*0.2)return new MaskTarget(selected,'move');
     let closest = '';
     let bestDistance = Infinity;
     for (const edge of maskHandles) {

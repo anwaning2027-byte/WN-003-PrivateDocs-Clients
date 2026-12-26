@@ -27,7 +27,7 @@ def main():
         entry = manifest["module"]
         if app["bundleName"] != "online.anwaning.privatedocs.native":
             raise ValueError("Unexpected HarmonyOS bundle identifier")
-        if entry["name"] != "entry" or entry["deviceTypes"] != ["phone"]:
+        if entry["name"] != "entry" or entry["deviceTypes"] != ["phone", "tablet"]:
             raise ValueError("Unexpected module or device list")
         if entry.get("requestPermissions"):
             raise ValueError("Unexpected application permissions in HAP manifest")
@@ -58,7 +58,7 @@ def main():
     with args.hap.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     print(f"{args.hap}: {args.hap.stat().st_size} bytes; SHA-256 {digest}")
-    print("Verified manifest (phone, no requested permissions), ArkTS bytecode and arm64 Node-API ELF.")
+    print("Verified manifest (phone + tablet, no requested permissions), ArkTS bytecode and arm64 Node-API ELF.")
 
 
 if __name__ == "__main__":

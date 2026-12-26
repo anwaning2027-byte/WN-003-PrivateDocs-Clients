@@ -14,10 +14,15 @@ def read_json(package: ZipFile, member: str):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
-    parser.add_argument("--device", choices=("phone", "tablet"), required=True)
+    parser.add_argument("--device", choices=("phone", "tablet", "universal"), required=True)
     parser.add_argument("--version", default="0.1.2")
     parser.add_argument("--version-code", type=int, default=3)
     args = parser.parse_args()
+
+    devices = ["phone", "tablet"] if args.device == "universal" else [args.device]
+
+    def matches(value):
+        return isinstance(value, list) and sorted(value) == devices
 
     with ZipFile(args.app) as app:
         names = app.namelist()
@@ -31,12 +36,14 @@ def main() -> None:
         if pack["app"]["version"]["name"] != args.version or pack["app"]["version"]["code"] != args.version_code:
             raise ValueError("App Pack 版本名或构建号不符")
         modules = pack["modules"]
-        if len(modules) != 1 or modules[0]["deviceType"] != [args.device]:
+        if len(modules) != 1 or not matches(modules[0]["deviceType"]):
             raise ValueError("App Pack 设备类型与指定目标不符")
         if len(packages := pack.get("packages", [])) == 0:
             # Some CLI builds expose package entries at the App Pack root.
             packages = read_json(app, "pack.info").get("packages", [])
-        if packages and any(item.get("deviceType") != [args.device] for item in packages):
+        if args.device == "universal" and not packages:
+            raise ValueError("缺少 package 设备声明")
+        if packages and any(not matches(item.get("deviceType")) for item in packages):
             raise ValueError("App Pack 内部 package 设备类型不一致")
 
         hap_names = [name for name in names if name.endswith(".hap")]
@@ -58,7 +65,7 @@ def main() -> None:
                     raise ValueError("HAP 版本名或构建号不符")
                 if app_manifest.get("debug", True) is not False or app_manifest.get("buildMode") != "release":
                     raise ValueError("HAP 不是 Release／debuggable=false")
-                if module.get("deviceTypes") != [args.device]:
+                if not matches(module.get("deviceTypes")):
                     raise ValueError("HAP module 设备类型不符")
                 if module.get("requestPermissions", []):
                     raise ValueError("发现未批准的应用 requestPermissions")

@@ -280,3 +280,48 @@ describe('C9 host state machine with simulated OS and job boundaries',()=>{
     await s.pick(true);assert.equal(s.batchSources.length,1);assert.match(s.notice,/动态图/);assert.equal(s.busy,false);
   });
 });
+
+describe('C10 single module across changing windows',()=>{
+  it('allocates canvas and settings without losing a selected region, edit or task',()=>{
+    const {screen:s,edits}=editorFixture();
+    const st=s.store, current=st.plan;
+    s.selectRegion(0);s.changeZoom(2);st.busy=true;st.canUndo=true;st.progress={done:3};
+    for(const [width,height,half] of [[320,560,false],[412,753,false],[810,900,false],[810,900,true],
+       [900,605,true],[1240,740,false],[860,1180,false],[600,256,false],[320,560,false]]){
+      s.viewWidth=width;s.viewHeight=height;s.halfFold=half;
+      for(const collapsed of [true,false]){
+        s.collapsed=collapsed;
+        const side=s.sideBySide();
+        assert.equal(s.boardWidth()+(side?s.traySize()+s.railWidth():0),width);
+        assert.equal(s.boardHeight()+(side?0:s.traySize()+62),height);
+        assert.ok(s.boardWidth()>=240&&s.boardHeight()>130);
+        s.resizeCanvas(s.boardWidth()-12,s.boardHeight()-52);
+        assert.equal(s.selected,0);assert.equal(st.selectedRegion,0);assert.equal(s.zoom,2);
+        assert.equal(st.plan,current);assert.ok(st.busy&&st.canUndo);assert.equal(st.progress.done,3);
+      }
+    }
+    s.changeZoom(9);assert.equal(s.zoom,5);s.changeZoom(0.1);assert.equal(s.zoom,1);
+    const attached=new EditorScreen();attached.store=st;attached.aboutToAppear();
+    assert.equal(attached.selected,0);assert.equal(edits.length,0);
+  });
+  it('has one product and one entry for both device classes, without permissions',async()=>{
+    const json=async path=>JSON.parse(await readFile(new URL(path,source),'utf8'));
+    const mod=(await json('../module.json5')).module;
+    assert.deepEqual(mod.deviceTypes,['phone','tablet']);assert.equal(mod.requestPermissions,undefined);
+    const app=(await json('../../../../AppScope/app.json5')).app;
+    assert.deepEqual([app.versionName,app.versionCode],['0.1.4',5]);
+    const config=await json('../../../../build-profile.json5');
+    assert.equal(config.app.products.length,1);assert.equal(config.modules.length,1);
+  });
+  it('preserves order across page reordering, delete and undo',()=>{
+    const s=new Store();const pages=[1,2,3].map(n=>({source:{path:String(n)}}));
+    s.pages=pages;s.movePage(2,0);s.dropPage(1);s.undoDrop();
+    assert.deepEqual(s.pages.map(p=>p.source.path),['3','1','2']);
+  });
+});
+
+it('keeps the centre of a tiny selection draggable without stealing the corner',()=>{
+  const r=[new Region(new RectPx(2,4,10,12),new Effect())];
+  assert.equal(hitMask(r,0,6,8,1).edge,'move');
+  assert.equal(hitMask(r,0,2,4,1).edge,'nw');
+});

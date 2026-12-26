@@ -1,4 +1,4 @@
-import { Palette, canvasColor } from './Design';
+import { Palette } from './Design';
 import { AppScreen, Encoding, Effect, Mark, Plan, RectPx, Region, Size, Target, Tool, civilDate } from './Domain';
 import { Store } from './Store';
 import { changeMask, edgeAnchor, hitMask, maskHandles, MaskTarget } from './MaskGeometry';
@@ -16,9 +16,10 @@ export struct NumericField {
   syncValue():void{this.text=String(this.value);}
   build(){
     Row({space:8}){
+      Text(this.label).width(76).fontSize(13).fontColor(this.palette.muted)
       TextInput({text:this.text,placeholder:this.label}).type(InputType.Number).height(48).layoutWeight(1)
         .onChange((v:string)=>{this.text=v;}).accessibilityText(this.label)
-      Button('应用').height(44).accessibilityText('应用'+this.label)
+      Button('应用',{type:ButtonType.Normal}).borderRadius(8).backgroundColor(this.palette.accent).fontColor(Color.White).fontSize(14).height(44).accessibilityText('应用'+this.label)
         .onClick(()=>{
           const n=Number(this.text);
           if(this.text.length&&Number.isInteger(n)&&n>=this.min&&n<=this.max)this.commit(n);
@@ -35,7 +36,7 @@ export struct HiddenPanel {
       Text('正式副本始终执行受支持的隐藏信息清理。').fontWeight(FontWeight.Bold).fontColor(this.palette.text)
       Text('范围包括受支持的位置、设备、拍摄日期、EXIF、XMP、注释、缩略图及未经允许的容器扩展。').fontColor(this.palette.muted)
       Text('保留格式必要结构和规定色彩配置。可见的文字、号码和二维码需要手动遮挡。').fontColor(this.palette.muted)
-    }.alignItems(HorizontalAlign.Start).width('100%').padding(14).borderRadius(18).backgroundColor(this.palette.surface)
+    }.alignItems(HorizontalAlign.Start).width('100%').padding(14).borderRadius(10).backgroundColor(this.palette.surface)
   }
 }
 // Bind option state directly. A positional @Builder boolean is just a snapshot.
@@ -47,7 +48,7 @@ export struct ChoiceChip {
   action:()=>void=():void=>{};
   build(){
     Button((this.active?'✓ ':'')+this.label,{type:ButtonType.Normal})
-      .height(44).borderRadius(9).padding({left:12,right:12})
+      .height(44).borderRadius(9).padding({left:9,right:9}).fontSize(14)
       .backgroundColor(this.active?this.palette.accent:this.palette.background)
       .fontColor(this.active?Color.White:this.palette.text)
       .border({width:1,color:this.active?this.palette.accent:this.palette.border})
@@ -123,7 +124,7 @@ export struct PlanPanel {
       Row({space:8}){
         TextInput({placeholder:'自定义文字',text:this.markText||this.plan.watermark.text}).layoutWeight(1).maxLength(48)
           .onChange((v:string)=>{this.markText=v;}).accessibilityText('水印文字')
-        Button('应用').height(44).onClick(()=>this.mark((m:Mark)=>{m.text=this.markText||m.text;this.markText='';this.custom=false;}))
+        Button('应用',{type:ButtonType.Normal}).borderRadius(8).backgroundColor(this.palette.accent).fontColor(Color.White).fontSize(14).height(44).onClick(()=>this.mark((m:Mark)=>{m.text=this.markText||m.text;this.markText='';this.custom=false;}))
       }
       Text('快捷用途').fontColor(this.palette.muted)
       Flex({wrap:FlexWrap.Wrap}){
@@ -135,7 +136,7 @@ export struct PlanPanel {
       if(this.custom){
         TextInput({placeholder:'提交对象',text:this.who}).maxLength(16).onChange((v:string)=>{this.who=v;})
         TextInput({placeholder:'用途',text:this.purpose}).maxLength(18).onChange((v:string)=>{this.purpose=v;})
-        Button('填入模板').enabled(!!this.who.trim()&&!!this.purpose.trim()).onClick(()=>{
+        Button('填入模板',{type:ButtonType.Normal}).borderRadius(8).backgroundColor(this.palette.accent).fontColor(Color.White).fontSize(14).height(44).enabled(!!this.who.trim()&&!!this.purpose.trim()).onClick(()=>{
           this.markText='';this.mark((m:Mark)=>{m.text='仅限'+this.who+' '+this.purpose;});this.custom=false;
         })
       }
@@ -147,7 +148,7 @@ export struct PlanPanel {
         Row({space:8}){
           TextInput({placeholder:'YYYY-MM-DD',text:this.dateText||this.plan.watermark.date}).layoutWeight(1).maxLength(10)
             .onChange((v:string)=>{this.dateText=v;}).accessibilityText('水印日期')
-          Button('应用日期').onClick(()=>{if(/^\d{4}-\d{2}-\d{2}$/.test(this.dateText))this.mark((m:Mark)=>{m.date=this.dateText;});})
+          Button('应用日期',{type:ButtonType.Normal}).borderRadius(8).backgroundColor(this.palette.accent).fontColor(Color.White).fontSize(14).height(44).onClick(()=>{if(/^\d{4}-\d{2}-\d{2}$/.test(this.dateText))this.mark((m:Mark)=>{m.date=this.dateText;});})
         }
       }
       Flex({wrap:FlexWrap.Wrap}){
@@ -217,7 +218,7 @@ export struct PlanPanel {
     }
     this.formats()
     this.quality()
-    if(!this.batch){Button('试算').onClick(()=>this.estimate())}
+    if(!this.batch){Button('试算',{type:ButtonType.Normal}).borderRadius(8).backgroundColor(this.palette.accent).fontColor(Color.White).fontSize(14).height(44).onClick(()=>this.estimate())}
   }
   @Builder formatPanel(){
     this.formats()
@@ -250,7 +251,7 @@ export struct PlanPanel {
       else if(this.tool===Tool.Compress){this.compress()}
       else if(this.tool===Tool.Format){this.formatPanel()}
       else if(this.tool===Tool.Hidden){HiddenPanel({palette:this.palette})}
-    }.width('100%').padding(13).alignItems(HorizontalAlign.Start).borderRadius(18).backgroundColor(this.palette.surface)
+    }.width('100%').padding(13).alignItems(HorizontalAlign.Start).borderRadius(10).backgroundColor(this.palette.surface)
   }
 }
 
@@ -271,6 +272,8 @@ export struct EditorScreen {
   @State canvasWidth:number=340;
   @State ghost: RectPx | undefined = undefined;
   @State canvasOwnsTouch:boolean=false;
+  private wasComparing:boolean=false;
+  private pressedAt:number=0;
   private fingers:number[]=[];
   private activeMask?:MaskTarget;
   private startRect?:RectPx;
@@ -287,11 +290,39 @@ export struct EditorScreen {
   private pinchB:number=-1;
   private multi:boolean=false;
 
+  aboutToAppear():void{
+    this.selected=this.store.selectedRegion;
+  }
+  private selectRegion(index:number):void{
+    this.selected=index;
+    this.store.selectedRegion=index;
+  }
   private sourceSize():Size {
     return this.store.source?.size??new Size(1200,900);
   }
   private sideBySide():boolean {
-    return this.halfFold ? this.viewWidth>this.viewHeight : this.viewWidth>=720 || (this.viewWidth>=520&&this.viewHeight<360);
+    return this.halfFold ? this.viewWidth>=560&&this.viewWidth>this.viewHeight : this.viewWidth>=720 || (this.viewWidth>=560&&this.viewHeight<360);
+  }
+  private railWidth():number{
+    return this.sideBySide()?(this.viewWidth>=960?92:68):0;
+  }
+  private traySize():number{
+    if(this.collapsed)return 0;
+    if(this.sideBySide())return this.halfFold?Math.floor(this.viewWidth/2):Math.min(368,Math.max(236,Math.floor(this.viewWidth*0.35)));
+    return Math.min(336,Math.floor(this.viewHeight*(this.halfFold?0.45:0.34)));
+  }
+  private boardWidth():number{
+    return this.sideBySide()?Math.max(1,this.viewWidth-this.traySize()-this.railWidth()):this.viewWidth;
+  }
+  private boardHeight():number{
+    return this.sideBySide()?this.viewHeight:Math.max(1,this.viewHeight-this.traySize()-62);
+  }
+  private changeZoom(factor:number):void{
+    this.resetTouch();
+    const old=this.zoom;
+    this.zoom=Math.min(5,Math.max(1,this.zoom*factor));
+    this.panX*=this.zoom/old;this.panY*=this.zoom/old;
+    this.clampPan();
   }
   private resizeCanvas(w:number,h:number):void {
     if(!(w>0&&h>0)||(this.canvasWidth===w&&this.canvasHeight===h))return;
@@ -339,7 +370,7 @@ export struct EditorScreen {
       this.activeMask=hitMask(this.store.plan.regions,this.selected,(point.x-this.left())/this.startScale,
         (point.y-this.top())/this.startScale,this.startScale);
       if(this.activeMask) {
-        this.selected=this.activeMask.index;
+        this.selectRegion(this.activeMask.index);
         const region=this.store.plan.regions[this.selected];
         this.shape=region.effect.kind; this.startRect=region.rect;
         this.startPlan=this.store.plan; this.startSource=this.store.source.path;
@@ -424,7 +455,8 @@ export struct EditorScreen {
     if(!s||p.regions.length>=32)return;
     const l=Math.floor(s.width/4),t=Math.floor(s.height/3);
     p.regions.push(new Region(new RectPx(l,t,Math.max(l+1,Math.floor(s.width*3/4)),Math.max(t+1,Math.floor(s.height*2/3))),new Effect(this.currentShape())));
-    this.selected=p.regions.length-1;this.store.edit(p);
+    if(this.currentShape()==='solid')p.regions[p.regions.length-1].effect.color=this.colorValue(this.ink);
+    this.selectRegion(p.regions.length-1);this.store.edit(p);
   }
   private exact(index:number,field:number,value:number):void{
     const p=this.store.plan.clone(),r=p.regions[index].rect,s=this.store.source?.size;
@@ -459,36 +491,65 @@ export struct EditorScreen {
         }
       }.width(this.sourceSize().width*this.canvasScale()).height(this.sourceSize().height*this.canvasScale())
         .position({x:this.left(),y:this.top()}).hitTestBehavior(HitTestMode.None)
-    }.width('100%').height('100%').borderRadius(16).backgroundColor(canvasColor).clip(true)
+    }.width('100%').height('100%').borderRadius(9).backgroundColor(this.palette.selected).clip(true)
       .onAreaChange((_old:Area,next:Area)=>{this.resizeCanvas(Number(next.width),Number(next.height));})
       .onTouch((event:TouchEvent)=>this.touch(event))
+  }
+  private swatches:string[]=['#263747','#486881','#111111','#FFFFFF','#A9B7C1','#B18F78'];
+  @State ink:string='#263747';
+  private colorValue(value:string):number[]{
+    return [parseInt(value.slice(1,3),16),parseInt(value.slice(3,5),16),parseInt(value.slice(5,7),16)];
+  }
+  private selectedColor(value:string):boolean{
+    const region=this.store.plan.regions[this.selected];
+    return region?region.effect.color?.join(',')===this.colorValue(value).join(','):this.ink===value;
+  }
+  private changeColor(value:string):void{
+    this.ink=value;
+    const next=this.store.plan.clone();
+    if(next.regions[this.selected]){
+      next.regions[this.selected].effect.color=this.colorValue(value);this.store.edit(next);
+    }
   }
   @Builder maskPanel(){
     Column({space:8}){
       Flex({wrap:FlexWrap.Wrap}){
         ForEach(['solid','mosaic','blur'],(kind:string)=>{
-          Button((this.currentShape()===kind?'✓ ':'')+(kind==='solid'?'不透明色块':kind==='mosaic'?'马赛克':'模糊')).height(44)
+          Button((this.currentShape()===kind?'✓ ':'')+(kind==='solid'?'色块':kind==='mosaic'?'马赛克':'模糊'),{type:ButtonType.Normal}).height(44).borderRadius(8).fontSize(14).padding({left:9,right:9})
             .backgroundColor(this.currentShape()===kind?this.palette.accent:this.palette.background).fontColor(this.currentShape()===kind?Color.White:this.palette.text)
             .accessibilityDescription(this.currentShape()===kind?'已选中':'').onClick(()=>{
               this.shape=kind;
               if(this.selected>=0&&this.selected<this.store.plan.regions.length){
-                const p=this.store.plan.clone();p.regions[this.selected].effect=new Effect(kind);this.store.edit(p);
+                const p=this.store.plan.clone();p.regions[this.selected].effect=new Effect(kind);
+                if(kind==='solid')p.regions[this.selected].effect.color=this.colorValue(this.ink);
+                this.store.edit(p);
               }
             })
         })
       }
+      if(this.currentShape()==='solid'){
+        Text('不透明色块').fontSize(13).fontColor(this.palette.muted)
+        Flex({wrap:FlexWrap.Wrap}){
+          ForEach(this.swatches,(value:string,i:number)=>{
+            Button(this.selectedColor(value)?'✓':'',{type:ButtonType.Normal}).width(38).height(38).margin(2)
+              .borderRadius(8).padding(0).backgroundColor(value).fontColor(i===3||i===4?Color.Black:Color.White)
+              .border({width:this.selectedColor(value)?2:1,color:this.selectedColor(value)?this.palette.warm:this.palette.border})
+              .accessibilityText('色块 '+(i+1)+(this.selectedColor(value)?' 已选中':'')).onClick(()=>this.changeColor(value))
+          })
+        }
+      }
       if(this.currentShape()!=='solid')Text('马赛克和模糊仅能弱化视觉信息，不建议用于必须移除的敏感文字、证件号码及二维码。').fontColor(this.palette.warm)
       Flex({wrap:FlexWrap.Wrap}){
-        Button('添加遮挡').height(44).enabled(this.store.plan.regions.length<32&&!this.store.busy).onClick(()=>this.add())
-        Button('删除选区').height(44).enabled(this.selected>=0&&this.selected<this.store.plan.regions.length&&!this.store.busy).onClick(()=>{
-          const p=this.store.plan.clone();p.regions.splice(this.selected,1);this.selected=-1;this.store.edit(p);
+        Button('添加遮挡',{type:ButtonType.Normal}).height(44).fontSize(14).borderRadius(8).fontColor(this.palette.accent).backgroundColor(this.palette.background).enabled(this.store.plan.regions.length<32&&!this.store.busy).onClick(()=>this.add())
+        Button('删除选区',{type:ButtonType.Normal}).height(44).fontSize(14).borderRadius(8).fontColor(this.palette.negative).backgroundColor(this.palette.background).enabled(this.selected>=0&&this.selected<this.store.plan.regions.length&&!this.store.busy).onClick(()=>{
+          const p=this.store.plan.clone();p.regions.splice(this.selected,1);this.selectRegion(-1);this.store.edit(p);
         })
       }
       Text(this.store.plan.regions.length+' / 32 个选区').fontColor(this.palette.muted)
       Flex({wrap:FlexWrap.Wrap}){
         ForEach(this.store.plan.regions,(_r:Region,i:number)=>{
-          Button((this.selected===i?'✓ ':'')+'选区 '+(i+1)).height(44).backgroundColor(this.selected===i?this.palette.accent:this.palette.background)
-            .fontColor(this.selected===i?Color.White:this.palette.text).accessibilityDescription(this.selected===i?'已选中':'').onClick(()=>{this.selected=i;this.shape=this.store.plan.regions[i].effect.kind;})
+          Button((this.selected===i?'✓ ':'')+'选区 '+(i+1),{type:ButtonType.Normal}).height(44).borderRadius(8).fontSize(14).backgroundColor(this.selected===i?this.palette.accent:this.palette.background)
+            .fontColor(this.selected===i?Color.White:this.palette.text).accessibilityDescription(this.selected===i?'已选中':'').onClick(()=>{this.selectRegion(i);this.shape=this.store.plan.regions[i].effect.kind;})
         },(_r:Region,i:number)=>String(i))
       }
       if(this.selected>=0&&this.selected<this.store.plan.regions.length){
@@ -498,54 +559,104 @@ export struct EditorScreen {
         NumericField({palette:this.palette,label:'宽度',value:this.rect(this.selected).right-this.rect(this.selected).left,min:1,max:this.store.source?.size.width??4096,commit:(v:number)=>this.exact(this.selected,2,v)})
         NumericField({palette:this.palette,label:'高度',value:this.rect(this.selected).bottom-this.rect(this.selected).top,min:1,max:this.store.source?.size.height??4096,commit:(v:number)=>this.exact(this.selected,3,v)})
       }
-    }.alignItems(HorizontalAlign.Start).padding(14).borderRadius(18).backgroundColor(this.palette.surface).width('100%')
+    }.alignItems(HorizontalAlign.Start).padding(14).borderRadius(10).backgroundColor(this.palette.surface).width('100%')
+  }
+  private icon(tool:Tool):Resource {
+    const night=this.palette.background==='#151C24';
+    if(tool===Tool.Mask)return night?$r('app.media.tool_mask_dark'):$r('app.media.tool_mask_light');
+    if(tool===Tool.Water)return night?$r('app.media.tool_water_dark'):$r('app.media.tool_water_light');
+    if(tool===Tool.Compress)return night?$r('app.media.tool_compress_dark'):$r('app.media.tool_compress_light');
+    if(tool===Tool.Format)return night?$r('app.media.tool_format_dark'):$r('app.media.tool_format_light');
+    return night?$r('app.media.tool_info_dark'):$r('app.media.tool_info_light');
+  }
+  @Builder tools(){
+    ForEach(this.store.pageKey?[Tool.Mask,Tool.Water,Tool.Hidden]:[Tool.Mask,Tool.Water,Tool.Compress,Tool.Format,Tool.Hidden],(tool:Tool)=>{
+      Button({type:ButtonType.Normal}){
+        Column({space:3}){
+          Image(this.icon(tool)).width(22).height(22)
+          Text(tool===Tool.Hidden?'元数据':tool).fontSize(13).maxLines(1).minFontSize(10).maxFontSize(13)
+            .fontWeight(this.store.tool===tool?FontWeight.Bold:FontWeight.Normal).fontColor(this.palette.text)
+        }
+      }.width(this.sideBySide()?this.railWidth()-8:Math.floor((this.viewWidth-12)/(this.store.pageKey?3:5)))
+        .padding(0).height(54).borderRadius(9).backgroundColor(this.store.tool===tool&&!this.collapsed?this.palette.selected:Color.Transparent)
+        .accessibilityText(tool+(this.store.tool===tool&&!this.collapsed?' 已展开，再点收起':' 展开设置'))
+        .onClick(()=>{
+          this.store.originalVisible=false;
+          this.collapsed=this.store.tool===tool?!this.collapsed:false;
+          this.store.tool=tool;
+        })
+    })
+  }
+  @Builder controls(){
+    Row({space:1}){
+      if(this.boardWidth()>390&&this.store.source){
+        Text(this.store.source.size.label()).fontSize(13).layoutWeight(1).fontColor(this.palette.muted)
+      }
+      Button('−',{type:ButtonType.Normal}).width(44).padding(0).height(44).fontSize(21)
+        .backgroundColor(Color.Transparent).fontColor(this.palette.text).enabled(this.zoom>1)
+        .accessibilityText('缩小').onClick(()=>this.changeZoom(0.8))
+      Button(Math.round(this.zoom*100)+'%',{type:ButtonType.Normal}).height(44).padding(3).fontSize(14)
+        .backgroundColor(Color.Transparent).fontColor(this.palette.text).accessibilityText('恢复适配')
+        .onClick(()=>{this.resetTouch();this.zoom=1;this.panX=0;this.panY=0;})
+      Button('＋',{type:ButtonType.Normal}).width(44).padding(0).height(44).fontSize(18)
+        .backgroundColor(Color.Transparent).fontColor(this.palette.text).enabled(this.zoom<5)
+        .accessibilityText('放大').onClick(()=>this.changeZoom(1.25))
+      Button(this.store.originalVisible?'看效果':'对比原图',{type:ButtonType.Normal}).height(44).fontSize(13).padding(3)
+        .borderRadius(8).backgroundColor(this.store.originalVisible?this.palette.accent:this.palette.surface)
+        .fontColor(this.store.originalVisible?Color.White:this.palette.text)
+        .onTouch((event:TouchEvent)=>{
+          if(event.type===TouchType.Down){
+            this.pressedAt=Date.now();this.wasComparing=this.store.originalVisible;this.store.originalVisible=true;
+          }
+          if(event.type===TouchType.Up||event.type===TouchType.Cancel)this.store.originalVisible=false;
+        }).onClick(()=>{
+          if(!this.pressedAt)this.store.originalVisible=!this.store.originalVisible;
+          else if(Date.now()-this.pressedAt<320)this.store.originalVisible=!this.wasComparing;
+          this.pressedAt=0;
+        }).accessibilityText('轻点切换或按住对比原图')
+    }.width('100%').height(46).justifyContent(FlexAlign.Center)
   }
   build(){
     Flex({direction:this.sideBySide()?FlexDirection.Row:FlexDirection.Column}){
+      if(this.sideBySide()){
+        Scroll(){Column({space:6}){this.tools()}.padding({top:6,bottom:6})}
+          .width(this.railWidth()).height('100%').backgroundColor(this.palette.surface).flexShrink(0)
+      }
       Column(){
-        this.canvas()
-      }.width(this.sideBySide()?'50%':'100%').height(this.sideBySide()?'100%':this.halfFold?'50%':'43%')
-        .padding(this.halfFold?14:8).flexShrink(0)
-      Scroll(){
-      Column({space:9}){
-        if(this.store.source){
-          Text((this.store.source.original.label()===this.store.source.size.label()?'':'来源 '+this.store.source.original.label()+' · ')+'处理 '+this.store.source.size.label())
-            .fontColor(this.palette.muted)
-        }
-        Flex({wrap:FlexWrap.Wrap}){
-          Button('按住看原图').height(44).onTouch((event:TouchEvent)=>{
-            if(event.type===TouchType.Down)this.store.originalVisible=true;
-            if(event.type===TouchType.Up||event.type===TouchType.Cancel)this.store.originalVisible=false;
-          })
-          Button(this.store.originalVisible?'退出原图':'切换原图').height(44).onClick(()=>{this.store.originalVisible=!this.store.originalVisible;})
-          Button('适配').height(44).onClick(()=>{this.resetTouch();this.zoom=1;this.panX=0;this.panY=0;})
-        }
-        Flex({wrap:FlexWrap.Wrap}){
-          ForEach(this.store.pageKey?[Tool.Mask,Tool.Water,Tool.Hidden]:[Tool.Mask,Tool.Water,Tool.Compress,Tool.Format,Tool.Hidden],(tool:Tool)=>{
-            Button((this.store.tool===tool?'✓ ':'')+tool+(tool===Tool.Mask&&this.store.plan.regions.length>0||tool===Tool.Water&&this.store.plan.watermark||tool===Tool.Compress&&this.store.plan.target?' ·':''))
-              .height(48).backgroundColor(this.store.tool===tool?this.palette.accent:this.palette.surface)
-              .fontColor(this.store.tool===tool?Color.White:this.palette.text).accessibilityDescription(this.store.tool===tool?'已选中':'').onClick(()=>{
-                this.store.originalVisible=false;this.store.tool=tool;
-              })
-          })
-        }
-        Button(this.collapsed?'展开工具托盘':'收起工具托盘').height(44).onClick(()=>{this.collapsed=!this.collapsed;})
-        if(!this.collapsed){
+        Column(){this.canvas()}.layoutWeight(1).width('100%')
+        this.controls()
+      }.width(this.boardWidth()).height(this.boardHeight()).padding({left:6,right:6,top:6}).flexShrink(0)
+      if(!this.collapsed){
+        Scroll(){
+          Column({space:6}){
+            Row(){
+              Text(this.store.tool===Tool.Mask?'隐私遮挡':this.store.tool).fontWeight(FontWeight.Bold).fontColor(this.palette.text).layoutWeight(1)
+              Button('收起',{type:ButtonType.Normal}).height(44).fontSize(14).backgroundColor(Color.Transparent)
+                .fontColor(this.palette.muted).onClick(()=>{this.collapsed=true;})
+            }.width('100%').padding({left:14})
+            if(this.store.source){
+              Text((this.store.source.original.label()===this.store.source.size.label()?'':'来源 '+this.store.source.original.label()+' · ')+'处理 '+this.store.source.size.label())
+                .padding({left:14}).fontSize(13).fontColor(this.palette.muted)
+            }
           if(this.store.tool===Tool.Mask){this.maskPanel()}
           else{PlanPanel({plan:this.store.plan,tool:this.store.tool,palette:this.palette,source:this.store.source?.size??new Size(1200,900),
             edge:this.store.cap?.edge??4096,alpha:this.store.source?.alpha??false,commit:(p:Plan)=>{this.store.edit(p);},estimate:()=>{this.store.exportImage(true);}})}
-        }
         if(this.store.before&&this.store.after&&this.store.result){
           Text('经内核真实编码与校验 · '+this.store.result.size.label())
           Row({space:6}){
             Column(){Image(this.store.before).height(120).objectFit(ImageFit.Contain);Text('处理前')}.layoutWeight(1)
             Column(){Image(this.store.after).height(120).objectFit(ImageFit.Contain);Text('编码结果')}.layoutWeight(1)
           }
-          Button('使用这份结果').onClick(()=>this.store.go(AppScreen.Result))
+          Button('使用这份结果',{type:ButtonType.Normal}).borderRadius(9).backgroundColor(this.palette.accent).onClick(()=>this.store.go(AppScreen.Result))
         }
-      }.alignItems(HorizontalAlign.Start).width('100%').padding(12).enabled(!this.store.busy)
-      }.width(this.sideBySide()?'50%':'100%').height(this.sideBySide()?'100%':this.halfFold?'50%':'57%')
-        .padding(this.halfFold?10:0)
+          }.alignItems(HorizontalAlign.Start).width('100%').padding({bottom:12})
+        }.width(this.sideBySide()?this.traySize():this.viewWidth).height(this.sideBySide()?this.viewHeight:this.traySize())
+          .backgroundColor(this.palette.surface).flexShrink(0)
+      }
+      if(!this.sideBySide()){
+        Row(){this.tools()}.width('100%').height(62).justifyContent(FlexAlign.SpaceEvenly)
+          .backgroundColor(this.palette.surface).flexShrink(0)
+      }
     }.width('100%').height('100%')
       .onAreaChange((_old:Area,next:Area)=>{
         if(Number(next.width)>0&&Number(next.height)>0){

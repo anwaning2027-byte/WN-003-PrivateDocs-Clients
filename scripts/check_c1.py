@@ -23,14 +23,14 @@ for name in ("AppScope/app.json5","entry/src/main/module.json5","build-profile.j
     data=json.loads((ROOT/"apps/harmonyos"/name).read_text(encoding="utf-8"))
     if name.endswith("module.json5"):
         assert not data["module"].get("requestPermissions")
-        assert data["module"]["deviceTypes"] == ["phone"]
+        assert data["module"]["deviceTypes"] == ["phone", "tablet"]
     if name == "AppScope/app.json5":
         assert data["app"]["bundleName"] == "online.anwaning.privatedocs.native"
 android_config = (ROOT / "apps/android/app/build.gradle.kts").read_text(encoding="utf-8")
 assert re.findall(r'applicationId\s*=\s*"([^"]+)"', android_config) == ["online.anwaning.privatedocs"]
 ios_config = (ROOT / "apps/ios/PrivateDocs.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
 assert set(re.findall(r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*"([^"]+)"', ios_config)) == {"online.anwaning.privatedocs"}
-print("PASS platform identifiers, HarmonyOS phone target and no declared Android/OHOS network permissions")
+print("PASS platform identifiers, HarmonyOS universal target and no declared Android/OHOS network permissions")
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource

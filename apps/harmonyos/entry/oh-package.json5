@@ -1,4 +1,4 @@
 {
-  "name": "entry", "version": "0.1.3", "description": "PrivateDocs native entry",
+  "name": "entry", "version": "0.1.4", "description": "PrivateDocs native entry",
   "dependencies": { "libentry.so": "file:./src/main/cpp/types/libentry" }
 }

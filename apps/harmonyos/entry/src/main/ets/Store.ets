@@ -19,6 +19,7 @@ export class Store {
   before?:image.PixelMap;
   after?:image.PixelMap;
   originalVisible:boolean=false;
+  selectedRegion:number=-1;
   result?:Product;
   resultMap?:image.PixelMap;
   resultPage:number=0;
@@ -203,7 +204,7 @@ export class Store {
     Kernel.release(this.session);this.session='0';
     this.releasePreview();
     this.original?.release();this.original=undefined;
-    this.source=undefined;this.pageKey='';this.originalVisible=false;this.result=undefined;
+    this.source=undefined;this.selectedRegion=-1;this.pageKey='';this.originalVisible=false;this.result=undefined;
     this.resultMap?.release();this.resultMap=undefined;this.clearCache();
   }
   async editPage(page:Page):Promise<void>{
