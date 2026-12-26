@@ -66,6 +66,26 @@ def retry(fn):
             time.sleep(2)
 
 
+def sdk_url(value):
+    from urllib.parse import urlsplit
+    url=value.strip()
+    require(re.fullmatch(r"[A-Za-z0-9:/?&=.%_+~,;-]+", url), '请粘贴原始 HTTPS 直链，勿使用 Markdown 或转义')
+    parts=urlsplit(url)
+    require(parts.scheme=='https' and parts.netloc in ('contentcenter-vali-drcn.dbankcdn.cn','developer.huawei.com')
+            and parts.path.endswith('/commandline-tools-linux-x64-26.0.1.450.zip')
+            and not re.search(r'%(?![a-fA-F0-9]{2})', url), '下载来源或 CLI 版本不符')
+    return url
+
+
+def host_key(line, expected):
+    rows = [p for row in line if len(p := row.split()) == 3 and p[1] == b'ssh-ed25519' and not p[0].startswith(b'#')]
+    require(len(rows) == 1, 'Expected one ED25519 host key')
+    kind,data = rows[0][1:]
+    fp='SHA256:'+base64.b64encode(hashlib.sha256(base64.b64decode(data,validate=True)).digest()).decode().rstrip('=')
+    require(fp==expected,'主机指纹不匹配，禁止连接')
+    return kind,data
+
+
 def connect():
     host,user,port=c['ServerAddress'],c['SshUser'],c['ServerPort']
     require(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9.-]*',host) and re.fullmatch('[a-z_][a-z0-9_-]*',user)
@@ -74,10 +94,8 @@ def connect():
     key=Path(os.path.expandvars(c['SshKeyPath']))
     require(key.is_file(),'SSH 密钥路径不存在')
     line=subprocess.check_output([binpath/'ssh-keyscan.exe','-T','10','-p',str(port),'-t','ed25519',host],
-                                 timeout=30,stderr=subprocess.DEVNULL).splitlines()[0]
-    kind,data=line.split()[1:]
-    fp='SHA256:'+base64.b64encode(hashlib.sha256(base64.b64decode(data,validate=True)).digest()).decode().rstrip('=')
-    require(kind==b'ssh-ed25519' and fp==c['HostKeyFingerprint'],'主机指纹不匹配，禁止连接')
+                                 timeout=30,stderr=subprocess.DEVNULL).splitlines()
+    kind,data=host_key(line,c['HostKeyFingerprint'])
     known=base/'known_hosts'
     addr=host if port==22 else f'[{host}]:{port}'
     known.write_bytes(addr.encode()+b' '+kind+b' '+data+b'\n')
@@ -197,7 +215,7 @@ if __name__=='__main__':
             if remote('test -f cli.zip || echo need').strip():
                 require(sys.stdin.isatty(),'请在交互式终端运行')
                 url=getpass.getpass('粘贴官方 Linux CLI 临时下载地址（隐藏输入） ').strip()
-                require(re.fullmatch(r"https://(?:contentcenter-vali-drcn\.dbankcdn\.cn|developer\.huawei\.com)/[a-zA-Z0-9%&?=_+./~:,-]+",url),'官方地址格式不符')
+                url=sdk_url(url)
             remote('IFS= read -r url; nohup bash linux/build.sh <<<"$url" >launch.log 2>&1 &', (url+'\n').encode())
             del url
             time.sleep(3)
