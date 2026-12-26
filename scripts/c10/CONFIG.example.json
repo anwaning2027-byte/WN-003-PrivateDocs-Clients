@@ -13,6 +13,6 @@
   "ReleaseCertificate": "%USERPROFILE%\\Documents\\Wanning\\HarmonyOS\\Shared\\Release\\Signing\\Wanning-HarmonyOS-Release.cer",
   "ReleaseProfile": "%USERPROFILE%\\Documents\\Wanning\\HarmonyOS\\WN-003\\Release\\Signing\\PrivateDocs-Release.p7b",
   "ReleaseCertificateSha256": "3bf162212c8e9a92d780b96009f30f9313ee3fc3609ec3148534162671850cd4",
-  "ExpectedSourceCommit": "64ff3c031cbb72629c51b9755e2a5ee1e82d66d7",
-  "RunId": "C10-014-05-01"
+  "ExpectedSourceCommit": "3d02f889574c820426d6b9c8a3f2bfd6fe782ee9",
+  "RunId": "C10-014-05-02"
 }

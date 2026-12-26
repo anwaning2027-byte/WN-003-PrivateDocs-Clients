@@ -1,8 +1,10 @@
 # WN-003 当前交接
 
-## C10 · 0.1.4（5）源码及通用构建包已交付，待所有者构建
+## C10 · 0.1.4（5）参数面板精修版，待所有者构建
 
-所有者确认 AGC 最高为 4，未见合包限制，后续由所有者执行。产品提交 64ff3c031cbb72629c51b9755e2a5ee1e82d66d7。参阅[检查和交接记录](C10-REPORT.md)、[构建命令](../scripts/c10/README.md)、[真机验收单](../scripts/c10/docs/DEVICE-ACCEPTANCE.md)。本轮未构建 APP、未签名、未提交市场。不要用 C9 双包脚本签署 C10。
+以本次新包和同版校验清单为准。新运行编号 C10-014-05-02，解压目录 C10-R2。SHA-256 为 239143babab66740d2faf1515b65c1b8d89bcb3788640f7ebec8a01325335b82。在原有私有构建包 Release 恢复，无须取回旧 ZIP。
+
+所有者确认 AGC 最高为 4，未见合包限制，后续由所有者执行。产品提交 3d02f889574c820426d6b9c8a3f2bfd6fe782ee9。参阅[检查和交接记录](C10-REPORT.md)、[构建命令](../scripts/c10/README.md)、[真机验收单](../scripts/c10/docs/DEVICE-ACCEPTANCE.md)。本轮未构建 APP、未签名、未提交市场。不要用 C9 双包脚本签署 C10。
 
 ## C9_ARCHIVE_PASS · 0.1.3（4）
 

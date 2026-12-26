@@ -1,12 +1,15 @@
-# 隐私文档 0.1.4（5）· C10 通用构建包
+# 隐私文档 0.1.4（5）· C10 通用构建包 · 参数面板精修版
+
+锁定产品提交 3d02f889574c820426d6b9c8a3f2bfd6fe782ee9。本次仅更新构建输入及运行编号，未提高版本号。推荐解压到新目录，禁止复用旧包的 runs 或覆盖旧任务的 CONFIG.json。
 
 在 Windows PowerShell 7 运行。需要 Python 3.12+、Git for Windows 的 OpenSSH 及已有 Wanning 本机发行工具与签名资产。无需克隆仓库或本地安装 SDK。不要用资源管理器直接在 ZIP 内运行。先与交付报告对照 ZIP SHA-256，使用短路径解压。若已解压，从 Set-Location 开始。
 
 ```powershell
 $zip = "$HOME\Documents\Codex\2026-12-14\bu\work\C10\WN-003-C10-BUILD-KIT.zip"
-Get-FileHash $zip
-Expand-Archive -LiteralPath $zip -DestinationPath "$HOME\C10"
-Set-Location "$HOME\C10\WN-003-C10-BUILD-KIT"
+$expected = ((Get-Content -LiteralPath (Join-Path (Split-Path $zip) 'SHA256SUMS.txt') -First 1) -split ' ')[0]
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) { throw '请重新下载构建包与同版校验清单' }
+Expand-Archive -LiteralPath $zip -DestinationPath "$HOME\C10-R2"
+Set-Location "$HOME\C10-R2\WN-003-C10-BUILD-KIT"
 pwsh -File ./windows/01-upload.ps1 -CheckOnly
 if (!(Test-Path ./CONFIG.json)) { Copy-Item ./CONFIG.example.json ./CONFIG.json }
 notepad.exe ./CONFIG.json
@@ -38,12 +41,12 @@ pwsh -File ./windows/05-verify.ps1
 4. 04 仅本机签署，复用 C8 身份。05 仅复验。签名失败时检查证书有效期、Profile 及口令，重跑 04 不覆盖已存在的包。异常包单独保留排查。签名通过不等于审核通过。
 
 ```bash
-cd /opt/wanning/wn003-c10/C10-014-05-01
+cd /opt/wanning/wn003-c10/C10-014-05-02
 tail -n 40 output/build.log
 cat output/build.exit
 ```
 
-默认本机 runs/C10-014-05-01/ 中 output 有未签名 APP、日志和退出码，sources 有实际回传的完整输入。Signed 有 SIGNED-SHA256SUMS.txt、验签报告及下列文件。LocalVerify 仅限本机保管。
+默认本机 runs/C10-014-05-02/ 中 output 有未签名 APP、日志和退出码，sources 有实际回传的完整输入。Signed 有 SIGNED-SHA256SUMS.txt、验签报告及下列文件。LocalVerify 仅限本机保管。
 
 - 唯一候选 PrivateDocs-0.1.4-universal-arm64-release-signed.app
 

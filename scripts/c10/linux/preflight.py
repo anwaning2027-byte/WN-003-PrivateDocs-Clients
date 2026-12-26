@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tarfile
 
-PRODUCT = '64ff3c031cbb72629c51b9755e2a5ee1e82d66d7'
+PRODUCT = '3d02f889574c820426d6b9c8a3f2bfd6fe782ee9'
 CORE = '7c182411c4e09fca2dc3f287ed9d4b3eb638828f'
 SUB = 'third_party/privatedocs-core'
 HEADER = SUB + '/bindings/c-abi/include/wanning_privatedocs.h'
