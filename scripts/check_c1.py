@@ -93,7 +93,7 @@ def arkui_projection(text):
             elif flat[pos]==right:levels-=1
         return pos
     inserts=[]
-    for match in re.finditer(r"\b(?:Row|Column|Stack|Scroll|Flex)\s*\(",flat):
+    for match in re.finditer(r"\b(?:Row|Column|Stack|Scroll|Flex|Button)\s*\(",flat):
         close=end(match.end()-1,'(',')')
         brace=close+1
         while brace<len(flat) and flat[brace].isspace():brace+=1
