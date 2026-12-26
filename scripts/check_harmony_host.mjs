@@ -58,10 +58,10 @@ describe('HarmonyOS mask geometry', () => {
 
 // Exercise the editor methods directly without evaluating ArkUI rendering or a device event source.
 const editor = await read('Editor');
-const body = editor.slice(editor.indexOf('export struct EditorScreen'), editor.indexOf('  private add():'));
+const body = editor.slice(editor.indexOf('export struct EditorScreen'), editor.indexOf('  @Builder region(i:'));
 assert.ok(body.startsWith('export struct EditorScreen') && body.includes('private touch('));
 const projected = asData(
-  'import { Size, RectPx, Tool } from ' + JSON.stringify(domain) + ';\n' +
+  'import { Size, RectPx, Tool, Effect, Region } from ' + JSON.stringify(domain) + ';\n' +
   'import { changeMask, hitMask } from ' + JSON.stringify(geometry) + ';\n' +
   'import { Palette } from ' + JSON.stringify(asData(await read('Design'))) + ';\n' +
   'enum TouchType { Down, Up, Move, Cancel }\n' +
@@ -324,4 +324,69 @@ it('keeps the centre of a tiny selection draggable without stealing the corner',
   const r=[new Region(new RectPx(2,4,10,12),new Effect())];
   assert.equal(hitMask(r,0,6,8,1).edge,'move');
   assert.equal(hitMask(r,0,2,4,1).edge,'nw');
+});
+
+describe('C10 panel interactions',()=>{
+  function setup(){
+    const {screen:s,edits}=editorFixture();
+    s.store.edit=next=>{edits.push(next);s.store.plan=next;};
+    s.selectRegion(0);
+    return {s,edits};
+  }
+  it('keeps the chosen solid colour while switching effects without editing the other region',()=>{
+    const {s,edits}=setup();
+    s.changeColor('#FFFFFF');s.add();
+    assert.equal(s.activeInk(),'#FFFFFF');
+    s.changeColor('#B18F78');s.chooseMode('mosaic');
+    assert.deepEqual(s.store.plan.regions[1].effect,new Effect('mosaic'));
+    s.chooseMode('blur');
+    assert.deepEqual(s.store.plan.regions[1].effect,new Effect('blur'));
+    s.chooseMode('solid');
+    assert.equal(s.activeInk(),'#B18F78');
+    s.selectRegion(0);
+    assert.equal(s.activeInk(),'#FFFFFF');
+    s.changeColor('#FFFFFF');s.chooseMode('solid');
+    assert.equal(edits.length,6);
+  });
+  it('collapses precision on selection, clamps edits and selects a neighbour on deletion',()=>{
+    const {s}=setup();
+    assert.equal(s.precise,false);
+    s.precise=true;s.add();assert.equal(s.precise,false);
+    s.exact(1,2,2000);
+    assert.equal(s.rect(1).right,200);
+    s.precise=true;s.allRegions=true;s.selectRegion(0);
+    assert.equal(s.allRegions,false);assert.equal(s.precise,false);
+    s.exact(1,0,40);assert.equal(s.rect(1).left,50);
+    s.removeRegion();assert.equal(s.selected,0);
+    assert.equal(s.rect(0).right,200);
+    s.removeRegion();assert.equal(s.selected,-1);assert.equal(s.store.selectedRegion,-1);
+    s.chooseMode('blur');s.add();assert.equal(s.currentShape(),'blur');
+  });
+  it('blocks writes while busy, rejects adding a 33rd region and tolerates undo of an addition',()=>{
+    const {s,edits}=setup();
+    s.store.busy=true;
+    s.chooseMode('mosaic');s.changeColor('#111111');s.add();s.removeRegion();s.exact(0,2,10);
+    assert.equal(edits.length,0);s.store.busy=false;
+    for(let n=0;n<32;n++)s.add();
+    assert.equal(s.store.plan.regions.length,32);
+    s.store.plan=edits[29];
+    assert.equal(s.hasRegion(),false);
+    s.removeRegion();s.exact(31,2,1);assert.equal(edits.length,31);
+  });
+  it('checks watermark dates, preserves quality and resize constraints across plan edits',async()=>{
+    const source=editor.slice(editor.indexOf('export struct PlanPanel'),editor.indexOf('  @Builder formats()'));
+    const {PlanPanel}=await import(asData(
+      'import { Size, Tool, Plan, Encoding, Mark, Target } from '+JSON.stringify(domain)+';\n'+
+      'import { Palette } from '+JSON.stringify(asData(await read('Design')))+';\n'+
+      source.replace('struct PlanPanel','class PlanPanel').replace(/@(?:Prop|State) /g,'')+'}'));
+    const panel=new PlanPanel();panel.commit=p=>{panel.plan=p;};
+    assert.equal(panel.validDate('2024-02-29'),true);
+    for(const v of ['2026-02-29','2026-13-01','2026-01',''])assert.equal(panel.validDate(v),false);
+    panel.targetValue(500);panel.plan.target.allow_resize=true;panel.targetValue(1000);
+    assert.ok(panel.plan.target.allow_resize);
+    panel.resizeChoice(1);assert.equal(panel.plan.target.allow_resize,false);
+    panel.geometry(600,true);assert.equal(panel.plan.output_size.height,450);
+    panel.plan.encoding.quality=77;panel.format('jpeg');assert.equal(panel.plan.encoding.quality,77);
+    panel.format('webp');assert.equal(panel.plan.encoding.quality,undefined);
+  });
 });
