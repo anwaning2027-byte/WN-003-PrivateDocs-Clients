@@ -40,3 +40,8 @@
 ## 待执行
 
 私有资产库按 wn003-c10-build-kit-014-05 恢复 ZIP 与清单。按[构建说明](../scripts/c10/README.md)使用独立环境，执行 01 至 05 并保存实际输出、日志和摘要。该操作由所有者后续执行。本轮没有 C10 实体 APP、实际设备声明读回、签名或真机结论。不得将工具包当作市场安装包。对同一签名文件完成[真机及升级验证](../scripts/c10/docs/DEVICE-ACCEPTANCE.md)，再评估[商店素材](../scripts/c10/docs/STORE-MATERIALS.md)。恢复细节见[恢复指南](../scripts/c10/docs/RECOVERY.md)。
+
+
+## C10-R2 归档收尾（2026-12-27）
+
+历史 BUILD_KIT_READY 状态已推进至 **C10_ARCHIVE_RESTORE_PASS**：[正式签名、双库归档和回读恢复记录](C10-ARCHIVE.md)。本轮不修改产品、签名身份或内核，真机及商店验收仍待完成。
